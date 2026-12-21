@@ -1,16 +1,18 @@
 [package]
 name = "surko"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 publish = false
 
 [dependencies]
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "query"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "time", "io-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "fs", "time", "io-util", "sync"] }
 tokio-util = { version = "0.7", features = ["io"] }
 rusqlite = { version = "0.37", features = ["bundled"] }
 lofty = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "system-proxy"] }
+serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 uuid = { version = "1", features = ["v4"] }
 subtle = "2"

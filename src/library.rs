@@ -82,7 +82,7 @@ pub struct Filter {
     view: View,
 }
 
-fn normalize(text: &str) -> String {
+pub(crate) fn normalize(text: &str) -> String {
     text.to_lowercase()
         .nfd()
         .filter(|c| !is_combining_mark(*c))
@@ -437,6 +437,23 @@ impl Library {
             self.open(&path)?,
             mime(&path).context("Formato no admitido")?,
         ))
+    }
+    pub fn recording(&self, id: i64) -> Result<crate::online::Recording> {
+        self.connect()?
+            .query_row(
+                "SELECT title,artist,album,duration FROM tracks WHERE id=? AND available=1",
+                [id],
+                |row| {
+                    Ok(crate::online::Recording {
+                        title: row.get(0)?,
+                        artist: row.get(1)?,
+                        album: row.get(2)?,
+                        seconds: row.get::<_, f64>(3)?.round() as u64,
+                    })
+                },
+            )
+            .optional()?
+            .context("Pista no disponible")
     }
     pub fn lyrics(&self, id: i64) -> Result<String> {
         let (path, _) = self.lookup(id)?;

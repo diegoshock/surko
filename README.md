@@ -6,11 +6,26 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 ![Surko Web con la portada y letra de demostración de Donde cae el sol](docs/surko-web.png)
 
-## Surko Web 0.3.0
+[Ver la vista web para teléfono](docs/surko-phone.png)
+
+## Surko Web 0.4.0
+
+El reproductor adapta sus dos columnas al ancho y al alto del navegador. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
 **Inicio** muestra los álbumes añadidos recientemente. Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
 
 **Ahora suena** adopta los colores de la portada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
+
+## Letras sincronizadas
+
+1. Reproduce una canción de **Biblioteca** y abre **Letra**. Si hay un archivo local con tiempos, se utiliza primero.
+2. Si falta la letra local, pulsa **Activar letras en línea** una vez por navegador. También puedes activar o desactivar **Buscar letras en línea** en los ajustes de reproducción. No necesitas registrarte ni añadir claves en Unraid.
+3. En modo automático, Surko busca primero la letra local, luego consulta LyricsPlus y finalmente LRCLIB si no recibe tiempos válidos. El selector junto al control de sincronización permite cambiar la fuente de una canción. El navegador recuerda esa elección y el desfase de cada pista.
+4. Si la voz comienza después de una introducción, verás una cuenta atrás. Puedes saltar al primer verso o esperar. El resaltado por palabra requiere marcas por palabra o sílaba. Cuando la fuente solo incluye tiempos de línea se ilumina el verso completo.
+
+La consulta en línea es opcional. El NAS envía el título y el artista a [LyricsPlus](https://lyricsplus.binimum.org/) y, si se necesita, a [LRCLIB](https://lrclib.net/docs). LyricsPlus recibe también la duración. Las consultas pueden mostrar la dirección IP pública del servidor a estos servicios. No se envían el audio, las rutas ni la clave del servidor. Los resultados se conservan en memoria durante una hora como máximo, hasta 64 entradas. **Música local** abre archivos del dispositivo sin consultar proveedores.
+
+Si la canción no aparece, revisa las etiquetas de artista y título, comprueba que el contenedor tenga salida HTTPS y prueba la otra fuente. La disponibilidad y la precisión dependen de cada proveedor y de la edición del tema.
 
 ## Biblioteca y privacidad
 
@@ -21,12 +36,12 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
 - **Música local** permite abrir un archivo del equipo sin enviarlo al NAS. El archivo permanece en la sesión de ese navegador.
-- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra la clave ni el audio. Las cuentas individuales, OpenSubsonic, la transcodificación, las integraciones con servicios externos y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
+- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra la clave ni el audio. Las cuentas individuales, OpenSubsonic, la transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.3.0 .
+docker build -t surko:0.4.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

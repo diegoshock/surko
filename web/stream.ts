@@ -21,48 +21,6 @@ export function fromRow(row: Row): Track {
   return { title, artist, album, length, art, remote, lyrics: [] }
 }
 
-function applyLyrics(track: Track, text: string) {
-  const lines: {
-    at: number
-    words: string
-    parts: { at: number; text: string }[]
-  }[] = []
-  const offset = Number(text.match(/\[offset:([+-]?\d+)\]/i)?.[1] || 0) / 1000
-  const clock = /\[(\d+):(\d{2}(?:[.:]\d+)?)\]/g
-  const stamp = (match: RegExpMatchArray) =>
-    Number(match[1]) * 60 + Number(match[2].replace(':', '.'))
-  for (const line of text.split(/\r?\n/)) {
-    const words = line.replace(clock, '').trim()
-    if (!words) continue
-    const markers = Array.from(words.matchAll(/<(\d+):(\d{2}(?:[.:]\d+)?)>/g))
-    const times = Array.from(line.matchAll(clock), stamp)
-    for (const time of times) {
-      const at = Math.max(0, time - offset)
-      if (at >= track.length) continue
-      const parts = markers
-        .map((marker, i) => ({
-          at: Math.max(0, stamp(marker) + time - times[0] - offset),
-          text: words.slice(
-            marker.index! + marker[0].length,
-            markers[i + 1]?.index,
-          ),
-        }))
-        .filter((part) => part.text.length)
-      if (markers[0]?.index)
-        parts.unshift({ at, text: words.slice(0, markers[0].index) })
-      lines.push({
-        at,
-        parts,
-        words: parts.length ? parts.map((part) => part.text).join('') : words,
-      })
-    }
-  }
-  lines.sort((a, b) => a.at - b.at)
-  track.cues = lines.map((l) => l.at)
-  track.lyrics = lines.map((l) => l.words)
-  track.syllables = lines.map((l) => l.parts)
-}
-
 const idle: Track = {
   title: 'Elige una canción',
   artist: 'Biblioteca',
@@ -199,15 +157,6 @@ export class StreamPlayer extends Player {
         this.select(this.following)
       }
       this.redraw()
-    }
-    if (track.remote && !track.cues) {
-      api('tracks/' + track.remote.id + '/lyrics')
-        .then((r) => r.text())
-        .then((text) => {
-          applyLyrics(track, text)
-          this.redraw()
-        })
-        .catch(() => {})
     }
   }
   async play() {

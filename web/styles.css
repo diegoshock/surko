@@ -67,7 +67,7 @@ p {
   color: var(--dim);
 }
 h1 {
-  font-size: clamp(25px, 2.45vw, 40px);
+  font-size: clamp(24px, 2vw, 30px);
   font-weight: 800;
   letter-spacing: -0.045em;
   line-height: 1.25;
@@ -83,7 +83,8 @@ body {
   background: #080808;
 }
 .app {
-  --pad: clamp(24px, 4.2vw, 120px);
+  --pad: clamp(22px, 3.8vw, 68px);
+  --content: 1280px;
   --ink: color-mix(in srgb, var(--accent) 38%, #fff);
   --tint: color-mix(in srgb, var(--sky) 13%, #090809);
   min-height: 100dvh;
@@ -96,20 +97,16 @@ body {
     radial-gradient(ellipse at 65% 0, var(--tint), transparent 67%), #080808;
 }
 .immersive {
-  height: max(100dvh, 580px);
+  height: max(100dvh, 490px);
   grid-template-rows: auto minmax(0, 1fr) auto;
   background: #080605;
   overflow: clip;
 }
-.ambience,
-.hero {
-  position: absolute;
+.ambience {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
   z-index: -1;
-}
-.ambience {
   position: fixed;
   opacity: 0.12;
   mask-image: linear-gradient(black, transparent 96%);
@@ -122,24 +119,18 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: translateX(16%) scale(1.55);
-  filter: blur(86px) saturate(1.2);
-  opacity: 0.3;
+  transform: scale(1.45);
+  filter: blur(95px) saturate(1.25);
+  opacity: 0.26;
 }
 .ambience:after {
   content: '';
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(
-      180deg,
-      #080606ba,
-      transparent 37%,
-      #06030266 79%,
-      #050303cc
-    ),
+    linear-gradient(180deg, #080606cf, #06050332 37%, #06030266 79%, #050303cc),
     radial-gradient(
-      ellipse 35% 72% at 70% 55%,
+      ellipse 50% 74% at 30% 50%,
       color-mix(in srgb, var(--sky) 13%, transparent),
       transparent 98%
     ),
@@ -147,8 +138,19 @@ body {
 }
 header {
   z-index: 2;
-  padding: clamp(13px, 2.6vh, 32px) var(--pad) clamp(10px, 2vh, 24px);
+  padding: 15px var(--pad);
 }
+.bar,
+.transport {
+  max-width: var(--content);
+  margin-inline: auto;
+}
+.bar .lucide,
+.tabs .lucide {
+  width: 17px;
+  height: 17px;
+}
+
 .bar,
 .controls {
   display: grid;
@@ -157,7 +159,7 @@ header {
 }
 .brand {
   justify-self: start;
-  font-size: clamp(25px, 2.35vw, 40px);
+  font-size: 26px;
   letter-spacing: -0.065em;
   font-weight: 800;
   gap: 9px;
@@ -197,7 +199,7 @@ dialog,
   border: 1px solid #ffffff24;
 }
 nav {
-  padding: 5px;
+  padding: 4px;
   border-radius: 60px;
   gap: 3px;
 }
@@ -205,10 +207,10 @@ nav button,
 .tabs button,
 .segments button {
   font-weight: 700;
-  font-size: clamp(14px, 1.02vw, 17px);
-  padding: 0 clamp(13px, 1.44vw, 25px);
+  font-size: 13px;
+  padding: 0 16px;
   border-radius: 40px;
-  height: clamp(37px, 4.9vh, 50px);
+  height: 35px;
   color: #f7f2efc9;
   white-space: nowrap;
 }
@@ -233,7 +235,7 @@ nav button[aria-current],
 }
 .prefs .tool,
 .caption .tool {
-  width: clamp(42px, 3.55vw, 60px);
+  width: 39px;
   height: auto;
   aspect-ratio: 1;
 }
@@ -253,74 +255,79 @@ nav button:hover {
   display: flex;
   justify-content: center;
   min-width: 0;
-  padding-block: clamp(18px, 4vh, 54px) 36px;
+  padding-block: 20px 32px;
 }
 .immersive main {
   padding: 0;
   min-height: 0;
 }
 .stage {
-  width: 100%;
+  --cover: min(38vw, calc(100dvh - 290px), 426px);
+  width: min(calc(100% - var(--pad) * 2), 1100px);
   display: grid;
-  grid-template-columns: 48% minmax(0, 1fr);
-  gap: 7%;
-  padding: 1.5vh var(--pad) 2.6vh;
+  grid-template-columns: minmax(0, max(240px, var(--cover))) minmax(0, 535px);
+  grid-template-rows: minmax(0, 1fr);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(34px, 7vw, 108px);
+  padding-block: 10px 18px;
   color: var(--accent);
 }
 .release {
-  align-self: end;
   min-width: 0;
 }
 .hero {
-  bottom: auto;
-  right: auto;
-  width: 56vw;
-  height: min(86vh, 59vw);
-  mask-image:
-    linear-gradient(to right, black 64%, transparent 100%),
-    linear-gradient(black 54%, transparent 99%);
-  mask-composite: intersect;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #181615;
+  box-shadow:
+    0 22px 55px #0005,
+    0 0 0 1px #ffffff1a;
 }
 .hero .art {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 .hero:after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    180deg,
-    #070302ad,
-    transparent 29%,
-    transparent 60%,
-    #06030299 90%
-  );
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px #ffffff16;
 }
-.hero svg.art {
+.art-dialog {
+  padding: 0;
+  width: min(86vw, 80dvh);
+  overflow: hidden;
+}
+.art-dialog .art {
+  width: 100%;
   height: auto;
+  max-height: 80dvh;
+  object-fit: contain;
+}
+.art-dialog .tool {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
+  top: 10px;
+  right: 10px;
+  color: #fff;
+  background: #0009;
 }
-.on .hero {
-  animation: breathe 20s ease-in-out infinite alternate;
-  transform-origin: 35% 53%;
-}
-@keyframes breathe {
-  to {
-    transform: scale(1.05);
-  }
-}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 .caption {
-  gap: 14px;
+  gap: 9px;
+  margin-top: 21px;
   text-shadow: 0 1px 12px #15080488;
 }
 .metadata {
@@ -328,7 +335,7 @@ nav button:hover {
   min-width: 0;
 }
 .caption h1 {
-  font-size: clamp(29px, 2.65vw, 54px);
+  font-size: clamp(20px, 1.8vw, 26px);
   font-weight: 750;
   letter-spacing: -0.04em;
 }
@@ -350,9 +357,13 @@ nav button:hover {
 .caption p {
   color: inherit;
   opacity: 0.77;
-  font-size: clamp(22px, 1.9vw, 36px);
+  font-size: 16px;
   margin-top: 3px;
   letter-spacing: -0.03em;
+}
+.caption p span {
+  font-size: 14px;
+  opacity: 0.85;
 }
 .caption .tool {
   background-color: #ffffff09;
@@ -372,7 +383,7 @@ nav button:hover {
   z-index: 3;
   background-color: #160f0b9e;
   color: #fdf5ef;
-  max-height: 60dvh;
+  max-height: 48dvh;
   overflow: auto;
 }
 .popup button {
@@ -387,6 +398,7 @@ nav button:hover {
   border-top: 1px solid var(--edge);
 }
 aside {
+  height: min(100%, 540px);
   min-height: 0;
   min-width: 0;
   display: flex;
@@ -397,11 +409,11 @@ aside {
   flex: none;
 }
 .tabs button {
-  height: clamp(40px, 5vh, 58px);
-  font-size: clamp(15px, 1.15vw, 22px);
+  height: 37px;
+  font-size: 14px;
   font-weight: 650;
   color: var(--ink);
-  padding-inline: clamp(16px, 1.55vw, 27px);
+  padding-inline: 17px;
   position: relative;
 }
 .tabs button[aria-pressed='true'] {
@@ -421,17 +433,30 @@ aside {
 }
 .lyrics {
   position: relative;
-  min-height: 0;
   flex: 1;
-  overflow: clip;
-  margin: 2.2vh 0;
-  mask-image: linear-gradient(transparent, black 22%, black 75%, transparent);
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  margin: 16px 0;
+  mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
+}
+.lyrics::-webkit-scrollbar {
+  display: none;
 }
 .scroll {
-  top: 28%;
   position: absolute;
+  top: 31%;
   width: 100%;
-  transition: transform 0.48s cubic-bezier(0.22, 0.72, 0.19, 1);
+  padding-bottom: min(62dvh, 480px);
+}
+
+.intro {
+  position: absolute;
+  top: -2em;
+  left: 1px;
+  font-size: 13px;
+  color: var(--ink);
 }
 .scroll button {
   width: 100%;
@@ -440,19 +465,19 @@ aside {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--accent);
-  font-size: clamp(26px, min(2.68vw, 4.52vh), 60px);
+  font-size: clamp(21px, min(2vw, 3.3vh), 28px);
   font-weight: 800;
   letter-spacing: -0.045em;
   line-height: 1.27;
-  padding: 1.47vh 0;
-  opacity: 0.42;
-  filter: blur(1.25px);
+  padding: clamp(8px, 1.25vh, 13px) 0;
+  opacity: 0.58;
+  filter: blur(0.5px);
   transition:
     opacity 0.32s,
     filter 0.32s;
 }
 .scroll .spent {
-  opacity: 0.34;
+  opacity: 0.47;
 }
 .scroll .lit,
 .scroll button:hover {
@@ -467,16 +492,15 @@ aside {
   opacity: 1;
 }
 .sync {
-  gap: 14px;
-  font-size: 14px;
-  min-height: 42px;
+  gap: 12px;
+  font-size: 13px;
+  min-height: 38px;
   flex: none;
   color: color-mix(in srgb, var(--accent) 82%, #fff);
 }
 .sync span {
   opacity: 0.72;
-  border-left: 1px solid #ffffff30;
-  padding-left: 14px;
+  margin-left: auto;
 }
 .sync button:first-child {
   font-weight: 650;
@@ -485,6 +509,78 @@ aside {
   background: #ffffff0e;
   width: 34px;
   height: 34px;
+}
+aside .sync > button:first-child {
+  min-height: 38px;
+}
+.provider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  padding: 7px 13px;
+  background: #fff1;
+  border-radius: 22px;
+  border: 1px solid var(--edge);
+  cursor: pointer;
+}
+.provider svg {
+  width: 15px;
+  height: 15px;
+}
+.provider select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  font-size: 16px;
+}
+.provider:focus-within {
+  outline: 2px solid var(--accent);
+}
+.no-lyrics h2 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.no-lyrics p {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 12px auto 20px;
+}
+.no-lyrics small {
+  display: block;
+  font-size: 12px;
+  margin: 16px auto 6px;
+  max-width: 270px;
+  line-height: 1.5;
+}
+.no-lyrics .sync {
+  justify-content: center;
+}
+.no-lyrics .provider {
+  margin: 0;
+}
+.spinner {
+  animation: spin 1.5s linear infinite;
+}
+dialog .lyrics-option label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+}
+dialog .lyrics-option input {
+  margin: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+dialog .lyrics-option p {
+  font-size: 13px;
 }
 aside .signal,
 aside .songs,
@@ -500,18 +596,34 @@ aside .empty svg {
   color: var(--accent);
 }
 footer {
-  padding: 0 var(--pad) clamp(16px, 4.1vh, 62px);
+  padding: 0 var(--pad) max(16px, env(safe-area-inset-bottom));
   color: var(--accent);
 }
 .transport {
-  margin: auto;
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 12px 22px 9px;
+  border-radius: 24px;
+  background: linear-gradient(125deg, #ffffff09, #ffffff03), #14121188;
+  backdrop-filter: blur(28px) saturate(1.25);
+  -webkit-backdrop-filter: blur(28px) saturate(1.25);
+  border: 1px solid #ffffff1c;
+  box-shadow: var(--rim);
 }
 .progress {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  gap: 12px;
   align-items: center;
-  font-size: 14px;
+  font-size: 12px;
+  color: var(--ink);
+}
+.progress time:first-of-type {
+  grid-row: 1;
+  grid-column: 1;
+}
+.progress time:last-child {
+  justify-self: end;
 }
 time {
   font-variant-numeric: tabular-nums;
@@ -520,9 +632,10 @@ time {
   width: 100%;
   display: flex;
 }
+
 input[type='range'] {
   --track: color-mix(in srgb, var(--accent) 28%, transparent);
-  --bar: 6px;
+  --bar: 4px;
   appearance: none;
   width: 100%;
   margin: 0;
@@ -533,10 +646,10 @@ input[type='range'] {
       var(--track) var(--value)
     )
     center/100% var(--bar) no-repeat;
-  clip-path: inset(calc(50% - var(--bar) / 2) 0 round 20px);
+  touch-action: pan-y;
 }
 input[type='range']:is(:hover, :focus-visible) {
-  --bar: 10px;
+  --bar: 6px;
 }
 input[type='range']::-webkit-slider-thumb {
   appearance: none;
@@ -550,7 +663,7 @@ input[type='range']::-moz-range-thumb {
   background: transparent;
 }
 .controls {
-  margin-top: clamp(10px, 2.15vh, 32px);
+  margin: 0;
 }
 .device {
   justify-self: start;
@@ -563,91 +676,74 @@ input[type='range']::-moz-range-thumb {
   min-width: 0;
 }
 .device .art {
-  width: 53px;
-  height: 53px;
+  width: 44px;
+  height: 44px;
   border-radius: 11px;
 }
 .device .lucide {
-  width: 31px;
-  height: 31px;
+  width: 23px;
+  height: 23px;
 }
 .device strong {
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 720;
 }
 .device p {
-  font-size: 13px;
+  font-size: 12px;
   color: inherit;
   opacity: 0.73;
   margin-top: 3px;
 }
 .buttons {
-  gap: clamp(26px, 4.5vw, 84px);
-}
-.buttons button {
-  width: clamp(44px, 4vw, 68px);
-  height: auto;
-  aspect-ratio: 1;
+  gap: 17px;
 }
 .buttons .lucide {
-  width: 80%;
-  height: 80%;
-  stroke-width: 1.35;
+  width: 23px;
+  height: 23px;
+  stroke-width: 1.4;
 }
 .buttons .play {
-  width: clamp(56px, 5vw, 88px);
+  width: 45px;
+  height: 45px;
+  color: #170f0c;
+  background: var(--accent);
+  box-shadow: 0 4px 20px #0002;
 }
-.buttons button:hover,
+.buttons .play:hover {
+  background: var(--ink);
+}
+.buttons .play .lucide-play {
+  margin-left: 3px;
+}
+.buttons .tool:hover,
 .volume button:hover,
 .device:hover {
   color: var(--ink);
 }
 .volume {
-  gap: 14px;
+  gap: 6px;
   justify-content: flex-end;
 }
 .volume input {
-  max-width: clamp(105px, 11.5vw, 210px);
+  max-width: 112px;
+  min-width: 0;
 }
 .volume svg {
-  height: 25px;
-  width: 25px;
-}
-.volume .tool:last-child {
-  margin-left: 1vw;
+  height: 20px;
+  width: 20px;
 }
 .app:not(.immersive) footer {
   position: sticky;
-  z-index: 2;
   bottom: 0;
-  padding: 0 var(--pad) 15px;
+  z-index: 2;
 }
 .app:not(.immersive) .transport {
-  padding: 4px 22px 13px;
-  border-radius: 28px;
-  border: 1px solid #ffffff21;
-  backdrop-filter: blur(40px) saturate(1.6);
-  background: #1e1a18cb;
-  box-shadow: 0 8px 35px #0005;
-}
-.app:not(.immersive) .controls {
-  margin: 0;
-}
-.app:not(.immersive) .progress time {
-  display: none;
-}
-.app:not(.immersive) .buttons button {
-  width: 42px;
-}
-.app:not(.immersive) .wave input {
-  --bar: 3px;
-}
-.app:not(.immersive) .wave input:hover {
-  --bar: 6px;
+  background-color: #1e1a18de;
 }
 .app:not(.immersive) .device {
   color: white;
 }
+
 .gate {
   display: grid;
   place-items: center;
@@ -933,7 +1029,7 @@ button:disabled {
     68px 40px;
   align-items: center;
   gap: 18px;
-  min-height: 72px;
+  min-height: 62px;
   border-top: 1px solid var(--edge);
   font-size: 14px;
   padding: 0 8px;
@@ -969,8 +1065,8 @@ button:disabled {
   color: var(--accent);
 }
 .track-row .art {
-  height: 49px;
-  width: 49px;
+  height: 42px;
+  width: 42px;
   border-radius: 7px;
 }
 .track-row .format {
@@ -1056,7 +1152,7 @@ img.art {
     grid-row: 2;
     grid-column: 1;
     align-self: end;
-    margin: 0 0 0 60px;
+    margin: 0 0 0 53px;
     z-index: 1;
     color: var(--dim);
   }
@@ -1098,7 +1194,7 @@ dialog,
   width: 100%;
   justify-content: start;
   overflow: hidden;
-  min-height: clamp(290px, 39vh, 500px);
+  min-height: clamp(230px, 32vh, 330px);
   padding: 4.5%;
   background: var(--tint);
   border: 1px solid #ffffff26;
@@ -1124,7 +1220,7 @@ dialog,
   text-shadow: 0 2px 18px #0008;
 }
 .feature strong {
-  font-size: clamp(27px, 3.9vw, 67px);
+  font-size: clamp(27px, 3vw, 44px);
   font-weight: 800;
   letter-spacing: -0.055em;
   margin-top: 10px;
@@ -1201,210 +1297,292 @@ dialog,
 .error {
   z-index: 4;
 }
-@media (max-width: 1050px) {
+
+@media (max-width: 970px) {
   nav button {
-    padding-inline: 11px;
+    padding-inline: 10px;
   }
-  .prefs,
-  .volume {
-    gap: 6px;
+  .prefs {
+    gap: 7px;
   }
   .stage {
-    gap: 5%;
-    grid-template-columns: 46% minmax(0, 1fr);
+    gap: 4vw;
   }
   .volume input {
-    min-width: 0;
-    width: 35%;
-  }
-  .tabs button {
-    padding-inline: 13px;
-  }
-  .sync {
-    gap: 8px;
-    font-size: 12px;
+    max-width: 80px;
   }
   .catalog .filter span {
     display: none;
   }
-}
-@media (max-width: 920px) {
-  nav {
-    gap: 0;
+  .tabs {
+    gap: 5px;
   }
-  nav button {
-    font-size: 13px;
-  }
-  nav button svg {
-    display: none !important;
+  .tabs button {
+    padding-inline: 13px;
   }
   .caption {
     gap: 6px;
   }
-  .buttons {
-    gap: 20px;
+  .caption p {
+    font-size: 14px;
   }
-  .device .lucide {
-    width: 25px;
-  }
-  .device p {
+  .sync {
+    gap: 7px;
     font-size: 12px;
+  }
+}
+@media (min-width: 761px) and (max-width: 840px) {
+  nav button svg {
+    display: none !important;
+  }
+  .tabs button {
+    font-size: 13px;
   }
 }
 @media (max-width: 760px) {
   .app {
-    --pad: 5.2vw;
+    --pad: clamp(14px, 4.6vw, 24px);
+    --nav-bottom: max(8px, env(safe-area-inset-bottom));
+    --nav-space: calc(71px + var(--nav-bottom));
+    padding-bottom: var(--nav-space);
   }
   .immersive {
-    height: max(100dvh, 540px);
+    height: max(100dvh, 520px);
   }
   header {
-    padding-top: 12px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: 9px;
   }
   .bar {
     grid-template-columns: 1fr 1fr;
-    row-gap: 14px;
+  }
+  .brand {
+    font-size: 23px;
+  }
+  .prefs {
+    gap: 9px;
   }
   nav {
-    grid-row: 2;
-    grid-column: span 2;
-    justify-content: space-between;
+    position: fixed;
+    bottom: var(--nav-bottom);
+    left: var(--pad);
+    right: var(--pad);
     padding: 4px;
+    z-index: 5;
+    background-color: #161515df;
+    border-radius: 27px;
+    box-shadow: 0 4px 20px #0004;
   }
-  nav button,
-  .segments button {
-    height: 34px;
-    font-size: clamp(11px, 3.2vw, 14px);
-    padding: 0 7px;
-    flex: auto;
+  nav button {
+    gap: 3px;
+    font-size: 11px;
+    letter-spacing: -0.02em;
+    padding-inline: 3px;
+    flex: 1;
+    height: 50px;
+    flex-direction: column;
+    border-radius: 23px;
+  }
+  .bar nav .lucide {
+    width: 19px;
+    height: 19px;
+  }
+  .app main {
+    padding-block: 10px 24px;
+  }
+  .immersive main {
+    padding: 0;
+  }
+  .stage {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 15px;
+    padding: 6px var(--pad) 10px;
+  }
+  .release {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+  .hero {
+    flex: none;
+    width: clamp(52px, 17vw, 86px);
+    border-radius: 12px;
+    box-shadow: 0 6px 16px #0003;
+  }
+  .caption {
+    flex: 1;
+    min-width: 0;
+    margin-top: 0;
+    gap: 7px;
+  }
+  .caption h1 {
+    font-size: clamp(18px, 4.6vw, 22px);
+  }
+  .caption p span {
+    display: none;
   }
   .prefs .tool,
   .caption .tool {
-    width: 38px;
+    width: 40px;
   }
-  .prefs {
-    gap: 10px;
-  }
-  .stage {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 31% minmax(0, 1fr);
-    gap: 1.4vh;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-  .hero {
-    width: 100vw;
-    height: 55vh;
-    mask-image: linear-gradient(black 36%, transparent 99%);
-  }
-  .hero svg.art {
-    top: 45%;
-  }
-  .caption {
-    gap: 10px;
-  }
-  .caption h1 {
-    font-size: clamp(21px, 5.4vw, 28px);
-  }
-  .caption p {
-    font-size: 17px;
+  aside {
+    height: 100%;
   }
   .tabs {
-    justify-content: space-around;
-    gap: 6px;
+    justify-content: space-between;
   }
   .tabs button {
-    font-size: 13px;
-    height: 34px;
-    gap: 5px;
-    padding: 0 13px;
-  }
-  .tabs .lucide {
-    width: 17px;
+    font-size: 14px;
+    padding: 0 9px;
+    flex: 1;
+    height: 40px;
+    gap: 7px;
   }
   .lyrics {
-    margin: 5px 0;
+    margin: 4px 0;
   }
   .scroll button {
-    padding: 1vh 0;
-    font-size: clamp(21px, 5.75vw, 32px);
+    padding: 9px 0;
+    font-size: clamp(21px, 5.7vw, 26px);
+    min-height: 44px;
+    filter: none;
   }
   .scroll {
-    top: 24%;
+    top: 27%;
   }
   .sync {
-    min-height: 33px;
-    justify-content: center;
-    font-size: 12px;
+    min-height: 40px;
   }
-  .sync span {
-    padding-left: 8px;
-  }
-  .sync .tool {
-    width: 28px;
-    height: 28px;
+  .sync button {
+    min-height: 40px;
   }
   .sync .lucide {
-    width: 16px;
+    width: 17px;
+  }
+  .sync .tool {
+    width: 38px;
+    height: 38px;
+  }
+  .provider {
+    padding: 9px 11px;
+  }
+  .no-lyrics h2 {
+    font-size: 18px;
+  }
+  .no-lyrics .action {
+    min-height: 44px;
+  }
+  .no-lyrics small {
+    margin-top: 10px;
+  }
+  .no-lyrics p {
+    margin: 9px auto 15px;
+  }
+  .no-lyrics > svg {
+    margin: 10px auto;
+  }
+  .popup {
+    bottom: auto;
+    top: calc(100% + 9px);
+    max-height: 56dvh;
+  }
+  .popup button {
+    padding: 13px 4px;
+  }
+  footer {
+    padding-bottom: 0;
+  }
+  .immersive .transport {
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    flex-direction: column;
+    gap: 4px;
   }
   .progress {
     font-size: 12px;
+    gap: 7px;
+  }
+  input[type='range'] {
+    height: 30px;
   }
   .controls {
     display: flex;
-    flex-direction: column;
-    gap: 7px;
-    margin-top: 2px;
-  }
-  .buttons {
-    gap: clamp(22px, 12vw, 76px);
-  }
-  .volume {
-    width: 100%;
     justify-content: center;
   }
-  .volume input {
-    flex: 1;
-    max-width: none;
+  .buttons {
+    gap: 10vw;
   }
-  .volume .tool {
-    height: 34px;
+  .buttons .tool {
+    width: 46px;
+    height: 46px;
   }
-  .device {
+  .buttons .lucide {
+    width: 26px;
+    height: 26px;
+  }
+  .buttons .play {
+    width: 50px;
+    height: 50px;
+  }
+  .volume,
+  .immersive .device {
     display: none;
   }
-  footer {
-    padding-bottom: max(7px, env(safe-area-inset-bottom));
-  }
-  .app:not(.immersive) .controls {
-    flex-direction: row;
-    justify-content: space-between;
+  .app:not(.immersive) footer {
+    bottom: var(--nav-space);
   }
   .app:not(.immersive) .transport {
-    padding: 0 13px 8px;
-    border-radius: 18px;
+    padding: 6px 12px 0;
+    border-radius: 20px;
+  }
+  .app:not(.immersive) .controls {
+    justify-content: space-between;
   }
   .app:not(.immersive) .buttons {
-    gap: 4px;
+    gap: 3px;
+  }
+  .app:not(.immersive) .buttons .tool:first-child {
+    display: none;
+  }
+  .app:not(.immersive) .buttons .play {
+    height: 39px;
+    width: 39px;
+  }
+  .app:not(.immersive) .buttons .lucide {
+    width: 21px;
+    height: 21px;
   }
   .app:not(.immersive) .device {
-    display: flex;
     min-width: 0;
-    gap: 8px;
+    gap: 9px;
   }
-  .app:not(.immersive) .device .art {
-    width: 42px;
-    height: 42px;
+  .app:not(.immersive) .progress {
+    display: block;
   }
-  .app:not(.immersive) .device strong {
-    font-size: 14px;
+  .app:not(.immersive) .progress input {
+    height: 19px;
+    --bar: 3px;
   }
-  .app:not(.immersive) .volume,
-  .app:not(.immersive) .buttons button:first-child {
+  .app:not(.immersive) .progress time {
     display: none;
+  }
+  .app:not(.immersive) header {
+    z-index: 4;
   }
   .segments {
     width: 100%;
+  }
+  .segments button {
+    height: 36px;
+    font-size: clamp(11px, 3.2vw, 14px);
+    padding-inline: 5px;
+    flex: auto;
   }
   .home .heading {
     margin-bottom: 14px;
@@ -1450,50 +1628,192 @@ dialog,
     gap: 4px;
     white-space: nowrap;
   }
-  .app main:not(.immersive main) {
-    padding-top: 13px;
-  }
-  .subpage .heading button {
+
+  .subpage .heading .action {
     font-size: 12px;
     padding: 9px;
   }
-  .popup {
-    max-height: 34dvh;
+  .filters input {
+    font-size: 16px;
   }
-  .popup button {
-    padding: 10px 3px;
-    font-size: 14px;
+  .catalog .filter span {
+    display: inline;
   }
-}
-@media (max-width: 760px) and (max-height: 710px) {
-  .immersive .brand,
-  .immersive .prefs,
-  .immersive .sync,
-  .immersive .volume {
-    display: none;
+  .catalog .action span {
+    font-size: 11px;
   }
-  .immersive .bar {
-    row-gap: 0;
+  .songs button,
+  .signal > div {
+    padding: 10px 4px;
+    gap: 11px;
   }
-  .stage {
-    grid-template-rows: 32% minmax(0, 1fr);
-  }
-  .buttons .play {
-    width: 46px;
+  .songs .art {
+    width: 44px;
+    height: 44px;
   }
 }
-@media (max-width: 390px) {
+@media (max-width: 375px) {
+  nav button {
+    font-size: 10px;
+  }
+  .tabs button {
+    padding-inline: 5px;
+    font-size: 13px;
+  }
   .catalog .filter span {
     display: none;
   }
   .catalog .action {
     flex: 2;
   }
-  .tabs button {
-    padding-inline: 10px;
+  .caption .tool {
+    width: 36px;
   }
-  .segments button {
-    padding-inline: 5px;
+  .sync {
+    font-size: 11px;
+  }
+  .sync .tool {
+    width: 34px;
+  }
+}
+@media (max-height: 660px) and (max-width: 760px) {
+  .stage {
+    gap: 6px;
+    padding-block: 1px;
+  }
+  .hero {
+    width: 46px;
+  }
+  .no-lyrics > svg {
+    display: none;
+  }
+  .no-lyrics small {
+    font-size: 11px;
+    margin-top: 5px;
+  }
+  .no-lyrics p {
+    font-size: 13px;
+    margin: 6px auto;
+    line-height: 1.35;
+  }
+  .scroll button {
+    padding: 6px 0;
+    font-size: 19px;
+  }
+  .buttons .play {
+    width: 44px;
+    height: 44px;
+  }
+  .immersive .transport {
+    gap: 0;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .immersive {
+    min-height: 100dvh;
+    height: max(100dvh, 330px);
+    padding-bottom: 0;
+  }
+  .immersive header {
+    padding: 4px var(--pad);
+  }
+  .immersive .brand {
+    display: none;
+  }
+  .immersive .bar {
+    display: flex;
+    justify-content: space-between;
+  }
+  .immersive nav {
+    position: static;
+    border: 0;
+    flex: 1;
+    max-width: 420px;
+  }
+  .immersive nav button {
+    height: 32px;
+    font-size: 12px;
+  }
+  .immersive nav .lucide {
+    display: none;
+  }
+  .immersive .stage {
+    width: 100%;
+    padding: 4px var(--pad);
+    grid-template-columns: minmax(0, 37%) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    gap: 4vw;
+  }
+  .immersive .release {
+    display: block;
+  }
+  .immersive .hero {
+    width: min(100%, calc(100dvh - 210px));
+    margin: auto;
+  }
+  .immersive .caption {
+    margin-top: 8px;
+  }
+  .immersive .caption h1 {
+    font-size: 16px;
+  }
+  .immersive .caption p {
+    font-size: 12px;
+  }
+  .immersive .tabs button {
+    height: 32px;
+    font-size: 12px;
+  }
+  .immersive .tabs svg {
+    display: none;
+  }
+  .immersive .scroll button {
+    font-size: 17px;
+    padding-block: 4px;
+    min-height: 30px;
+  }
+  .immersive .popup {
+    top: auto;
+    bottom: 0;
+    max-height: 66dvh;
+    width: min(260px, 38vw);
+  }
+  .immersive .popup button {
+    font-size: 12px;
+    padding-block: 8px;
+  }
+  .immersive .sync {
+    font-size: 11px;
+    min-height: 30px;
+  }
+  .immersive footer {
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+  }
+  .immersive .transport {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 18px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    border: 0;
+  }
+  .immersive .controls {
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+  }
+  .immersive .buttons {
+    gap: 4px;
+  }
+  .immersive .buttons button {
+    width: 38px;
+    height: 38px;
+  }
+  .immersive .device,
+  .immersive .volume {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

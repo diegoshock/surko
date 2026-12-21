@@ -4,6 +4,7 @@ import {
   useEffect,
   useReducer,
   useLayoutEffect,
+  useMemo,
   useRef,
   type CSSProperties,
   type ReactNode,
@@ -16,6 +17,8 @@ import {
   UserRound,
   Ellipsis,
   Quote,
+  ChevronDown,
+  LoaderCircle,
   Maximize,
   Minimize,
   ListPlus,
@@ -47,6 +50,7 @@ import {
 } from 'lucide-react'
 import { Mark } from './art'
 import { themes } from './music'
+import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
 import { DemoPlayer, Player } from './player'
 import { StreamPlayer, api, hosted } from './stream'
 import {
@@ -108,6 +112,8 @@ function ArtPanel({
   const [menu, setMenu] = useState(false)
   const [lists, setLists] = useState(false)
   const more = useRef<HTMLDivElement>(null)
+  const cover = useRef<HTMLDialogElement>(null)
+  const [expanded, expand] = useState(false)
   useEffect(() => {
     if (!menu) return
     const close = (e: PointerEvent) => {
@@ -125,13 +131,35 @@ function ArtPanel({
   }, [menu])
   return (
     <section className="release">
-      <div className="hero">
+      <button
+        className="hero"
+        aria-label="Ampliar portada"
+        onClick={() => {
+          expand(true)
+          cover.current?.showModal()
+        }}
+      >
         <Artwork t={t} palette={palette} />
-      </div>
+      </button>
+      <dialog
+        className="art-dialog"
+        aria-label="Portada"
+        ref={cover}
+        onClose={() => expand(false)}
+        onClick={() => cover.current?.close()}
+      >
+        {expanded && <Artwork t={t} />}
+        <Tool label="Cerrar portada" onClick={() => cover.current?.close()}>
+          <X />
+        </Tool>
+      </dialog>
       <div className="caption">
         <div className="metadata">
           <h1 title={t.title}>{t.title}</h1>
-          <p title={t.album}>{t.artist}</p>
+          <p title={t.album}>
+            {t.artist}
+            {t.remote && t.album && <span> · {t.album}</span>}
+          </p>
         </div>
         <Tool
           label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
@@ -186,87 +214,207 @@ function ArtPanel({
   )
 }
 
-function Lyrics({ p }: { p: Player }) {
-  const [offset, setOffset] = useState(0)
+function Lyrics({
+  p,
+  online,
+  enable,
+}: {
+  p: Player
+  online: boolean
+  enable: () => void
+}) {
+  const id = p.track.remote?.id
+  const offsetKey = 'surko.lyrics.offset.' + id
+  const [offset, changeOffset] = useState(() =>
+    id ? Number(preference(offsetKey)) || 0 : 0,
+  )
+  const setOffset = (value: number) => {
+    changeOffset(value)
+    if (id) remember(offsetKey, String(value))
+  }
   const [adjust, setAdjust] = useState(false)
-  const { lyrics, cues, syllables } = p.track
+  const sourceKey = 'surko.lyrics.provider.' + id
+  const [choice, choose] = useState<Choice>(() => {
+    const saved = id && online ? preference(sourceKey) : null
+    return saved === 'local' || saved === 'lrclib' || saved === 'lyricsplus'
+      ? saved
+      : 'auto'
+  })
+  const [attempt, retry] = useReducer((n) => n + 1, 0)
+  const { lyrics, cues, syllables, status, source } = useTimedLyrics(
+    p.track,
+    online,
+    choice,
+    attempt,
+  )
+  const picker =
+    online && id ? (
+      <label className="provider">
+        {source ||
+          (
+            {
+              auto: 'Automático',
+              lyricsplus: 'LyricsPlus',
+              lrclib: 'LRCLIB',
+              local: 'Solo local',
+            } as const
+          )[choice]}
+        <ChevronDown />
+        <select
+          aria-label="Fuente de la letra"
+          value={choice}
+          onChange={(e) => {
+            choose(e.target.value as Choice)
+            remember(sourceKey, e.target.value)
+          }}
+        >
+          <option value="auto">Automático</option>
+          <option value="local">Solo local</option>
+          <option value="lyricsplus">LyricsPlus</option>
+          <option value="lrclib">LRCLIB</option>
+        </select>
+      </label>
+    ) : (
+      <span>{source}</span>
+    )
   const lineDuration = p.track.length / Math.max(1, lyrics.length)
-  const current = Math.max(0, (p.time + offset) / lineDuration)
+  const at = p.time + offset
+  const current = Math.max(0, at / lineDuration)
   const index = cues
-    ? cues.findLastIndex((at) => at <= p.time + offset)
+    ? cues.findLastIndex((start) => start <= at)
     : Math.min(lyrics.length - 1, Math.floor(current))
+  // Only the active line needs word spans. Keep the other rows stable
+  // while the playback clock advances between timestamps.
+  const active = syllables?.[index]
+  const sung = active?.length
+    ? active.findLastIndex((part) => part.at <= at)
+    : cues
+      ? -1
+      : Math.floor((current - index) * (lyrics[index]?.split(' ').length ?? 0))
+  const rows = useMemo(
+    () =>
+      lyrics.map((line, i) => {
+        const words =
+          i !== index
+            ? null
+            : active?.length
+              ? active.map((part) => part.text)
+              : !cues
+                ? line.split(' ')
+                : null
+        return (
+          <button
+            key={i}
+            tabIndex={i === Math.max(0, index) ? 0 : -1}
+            className={i === index ? 'lit' : i < index ? 'spent' : ''}
+            onClick={() =>
+              p.seek((cues?.[i] ?? i * lineDuration) - offset + 0.01)
+            }
+          >
+            {words
+              ? words.map((word, j) => (
+                  <span key={j} className={j <= sung ? 'sung' : ''}>
+                    {word}
+                    {active?.length ? '' : ' '}
+                  </span>
+                ))
+              : line}
+          </button>
+        )
+      }),
+    [lyrics, index, active, sung, p, cues, lineDuration, offset],
+  )
   const scroll = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = scroll.current
     if (!el) return
+    const panel = el.parentElement!
     const align = () => {
       const row = el.querySelector<HTMLElement>('.lit')
-      el.style.transform = 'translateY(-' + (row?.offsetTop ?? 0) + 'px)'
+      panel.scrollTo({
+        top: row?.offsetTop ?? 0,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      })
     }
     align()
     const observer = new ResizeObserver(align)
     observer.observe(el)
     return () => observer.disconnect()
   }, [index, lyrics])
-  if (!lyrics.length)
+  if (!lyrics.length) {
+    const loading = status === 'loading'
+    const problem = status === 'error'
     return (
-      <section className="empty">
-        <Mic2 />
-        <h2>Sin letra sincronizada</h2>
-        {hosted ? (
-          <p>
-            Coloca un archivo .lrc o .elrc junto a la canción, con el mismo
-            nombre base.
-          </p>
-        ) : (
+      <section className="empty no-lyrics" aria-live="polite">
+        {loading ? <LoaderCircle className="spinner" /> : <Mic2 />}
+        <h2>
+          {loading
+            ? 'Buscando letra…'
+            : problem
+              ? 'No se pudo consultar la letra'
+              : id && !online
+                ? 'Letras en línea'
+                : 'Sin letra sincronizada'}
+        </h2>
+        {loading ? (
+          <p>{source}</p>
+        ) : !hosted ? (
           <>
             <p>Prueba el resaltado por palabra con «Donde cae el sol».</p>
             <button className="action" onClick={() => p.select(0)}>
-              <Play />
-              Escuchar demo
+              <Play /> Escuchar demo
             </button>
+          </>
+        ) : !id ? (
+          <p>
+            Para buscar letras, reproduce una canción de la biblioteca del
+            servidor.
+          </p>
+        ) : !online ? (
+          <>
+            <p>
+              Sin letra local. Surko puede buscar en LyricsPlus y LRCLIB usando
+              el título, el artista y la duración.
+            </p>
+            <button className="action" onClick={enable}>
+              Activar letras en línea
+            </button>
+            <small>
+              Solo para este navegador. Puedes desactivarlo en Ajustes.
+            </small>
+          </>
+        ) : (
+          <>
+            <p>
+              {problem
+                ? 'Revisa la conexión de tu servidor o elige otra fuente.'
+                : choice === 'local'
+                  ? 'Coloca un archivo .lrc o .elrc junto al audio con el mismo nombre base.'
+                  : 'Revisa el título y el artista o añade un .lrc junto a la canción.'}
+            </p>
+            <div className="sync">
+              {picker}
+              <button className="scan" onClick={retry}>
+                Reintentar
+              </button>
+            </div>
           </>
         )}
       </section>
     )
+  }
   return (
     <>
       <div className="lyrics">
         <div className="scroll" ref={scroll}>
-          {lyrics.slice(Math.max(0, index - 5), index + 8).map((line, pos) => {
-            const i = pos + Math.max(0, index - 5)
-            const parts = syllables?.[i]
-            const words = parts?.length
-              ? parts.map((part) => part.text)
-              : line.split(' ')
-            return (
-              <button
-                key={i}
-                tabIndex={i === Math.max(0, index) ? 0 : -1}
-                className={i === index ? 'lit' : i < index ? 'spent' : ''}
-                onClick={() =>
-                  p.seek((cues?.[i] ?? i * lineDuration) - offset + 0.01)
-                }
-              >
-                {words.map((word, j) => (
-                  <span
-                    key={j}
-                    className={
-                      i === index &&
-                      (parts?.length
-                        ? parts[j].at <= p.time + offset
-                        : cues || j <= (current - index) * words.length)
-                        ? 'sung'
-                        : ''
-                    }
-                  >
-                    {word}
-                    {parts?.length ? '' : ' '}
-                  </span>
-                ))}
-              </button>
-            )
-          })}
+          {index < 0 && cues?.length ? (
+            <small className="intro">
+              Primera línea en {Math.ceil(cues[0] - at)} s
+            </small>
+          ) : null}
+          {rows}
         </div>
       </div>
       <div className="sync">
@@ -274,7 +422,7 @@ function Lyrics({ p }: { p: Player }) {
           <AudioLines />
           {adjust
             ? 'Sincronía'
-            : cues && !syllables?.[index]?.length
+            : cues && !syllables?.[Math.max(0, index)]?.length
               ? 'Línea a línea'
               : 'Palabra a palabra'}
         </button>
@@ -297,7 +445,7 @@ function Lyrics({ p }: { p: Player }) {
             </Tool>
           </>
         ) : (
-          <span>{cues ? 'LRC local' : 'Letra de muestra'}</span>
+          picker
         )}
       </div>
     </>
@@ -449,6 +597,13 @@ function App() {
   const playing = page === 'playing'
   const browsing = page === 'library' || page === 'search'
   const [full, setFull] = useState(false)
+  const [online, setOnline] = useState(
+    () => preference('surko.lyrics.online') === 'true',
+  )
+  function toggleOnline(enabled: boolean) {
+    setOnline(enabled)
+    remember('surko.lyrics.online', String(enabled))
+  }
   const profile = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const change = () => setFull(!!document.fullscreenElement)
@@ -726,7 +881,12 @@ function App() {
                 ))}
               </div>
               {tab === 0 ? (
-                <Lyrics key={p.track.remote?.id} p={p} />
+                <Lyrics
+                  key={String(p.track.remote?.id ?? p.index) + online}
+                  p={p}
+                  online={online}
+                  enable={() => toggleOnline(true)}
+                />
               ) : tab === 1 ? (
                 <TrackList p={p} choose={choose} />
               ) : (
@@ -841,6 +1001,25 @@ function App() {
                   aria-label="Volumen"
                   onChange={(e) => p.setVolume(+e.target.value)}
                 />
+                {document.fullscreenEnabled && (
+                  <Tool
+                    label={
+                      full ? 'Salir de pantalla completa' : 'Pantalla completa'
+                    }
+                    onClick={async () => {
+                      try {
+                        if (document.fullscreenElement)
+                          await document.exitFullscreen()
+                        else await document.documentElement.requestFullscreen()
+                      } catch {
+                        p.message = 'El navegador bloqueó la pantalla completa.'
+                        refresh()
+                      }
+                    }}
+                  >
+                    {full ? <Minimize /> : <Maximize />}
+                  </Tool>
+                )}
               </div>
             </div>
           </div>
@@ -866,6 +1045,22 @@ function App() {
             <X />
           </Tool>
         </div>
+        {hosted && (
+          <div className="lyrics-option">
+            <label>
+              <input
+                type="checkbox"
+                checked={online}
+                onChange={(e) => toggleOnline(e.target.checked)}
+              />
+              Buscar letras en línea
+            </label>
+            <p>
+              Si falta la letra local, consulta LyricsPlus y LRCLIB con título,
+              artista y duración. Solo para este navegador.
+            </p>
+          </div>
+        )}
         <label>
           Fundido entre pistas <b>{p.fade ? p.fade + ' s' : 'Desactivado'}</b>
           <input

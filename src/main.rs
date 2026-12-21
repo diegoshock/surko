@@ -1,5 +1,6 @@
 mod access;
 mod library;
+mod online;
 use access::Access;
 use anyhow::{Context, ensure};
 use axum::{
@@ -23,6 +24,7 @@ use tokio_util::io::ReaderStream;
 struct App {
     library: Library,
     access: Arc<Access>,
+    resolver: Arc<online::Resolver>,
 }
 
 type HttpResult<T> = Result<T, StatusCode>;
@@ -182,6 +184,7 @@ async fn main() -> anyhow::Result<()> {
     let library = Library::new(music, &data)?;
     let app = App {
         library: library.clone(),
+        resolver: Arc::new(online::Resolver::new()?),
         access,
     };
     let protected = Router::new()
@@ -192,6 +195,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/tracks/{id}/favorite", put(favorite))
         .route("/tracks/{id}/audio", get(audio))
         .route("/tracks/{id}/lyrics", get(lyrics))
+        .route("/tracks/{id}/lyrics/{provider}", post(online::lookup))
         .route("/tracks/{id}/cover", get(cover))
         .route("/logout", post(access::logout))
         .route_layer(middleware::from_fn_with_state(
