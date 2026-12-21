@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'unraid/**'
       - 'web/**'
       - 'Cargo.*'
       - 'package*.json'
@@ -27,21 +28,40 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.build.outputs.version }}
+      archive: ${{ steps.archive.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Construir para Unraid
+        id: build
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           version="$(node -p "require('./package.json').version")"
-          docker build --platform linux/amd64 \
+          # Unraid uses a single AMD64 manifest without an attestation index.
+          docker build --platform linux/amd64 --provenance=false \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.version=$version" \
             -t "$image:sha-$GITHUB_SHA" -t "$image:$version" -t "$image:latest" .
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Preparar el instalador local y la demo
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          docker tag "$IMAGE:$VERSION" "surko:$VERSION"
+          bash unraid/empaquetar.sh
+      - uses: actions/upload-artifact@v4
+        id: archive
+        with:
+          name: unraid
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 3
       - name: Publicar en GitHub Container Registry
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,6 +69,30 @@ jobs:
           set -euo pipefail
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          docker push "$IMAGE:sha-$GITHUB_SHA"
           docker push "$IMAGE:$VERSION"
           docker push "$IMAGE:latest"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+
+  release-files:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.archive != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unraid
+          path: dist
+      - name: Adjuntar archivos solo a un borrador existente
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2>/dev/null)" == true ]]; then
+            gh release upload "v$VERSION" "dist/Surko-$VERSION-Unraid.zip" \
+              "dist/Surko-$VERSION.html" "dist/Surko-$VERSION-SHA256.txt" dist/surko.xml
+          fi
