@@ -15,6 +15,8 @@ import {
   House,
   Music2,
   UserRound,
+  Smartphone,
+  ChevronRight,
   Ellipsis,
   Quote,
   ChevronDown,
@@ -48,6 +50,7 @@ import {
   Headphones,
   LogOut,
 } from 'lucide-react'
+import { Devices } from './devices'
 import { Mark } from './art'
 import { themes } from './music'
 import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
@@ -605,6 +608,7 @@ function App() {
     remember('surko.lyrics.online', String(enabled))
   }
   const profile = useRef<HTMLDialogElement>(null)
+  const [devices, showDevices] = useState(false)
   useEffect(() => {
     const change = () => setFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', change)
@@ -768,35 +772,65 @@ function App() {
           </div>
         </div>
       </header>
-      <dialog ref={profile} aria-label="Perfil">
-        <div className="heading">
-          <h2>{hosted ? 'Biblioteca privada' : 'Surko Web'}</h2>
-          <Tool label="Cerrar" onClick={() => profile.current!.close()}>
-            <X />
-          </Tool>
-        </div>
-        <p>
-          {hosted
-            ? 'Los favoritos y las listas se comparten en este servidor.'
-            : 'Demo con cuatro pistas instrumentales. Los archivos que abras se quedan en tu navegador.'}
-        </p>
-        {hosted && (
-          <button
-            className="action"
-            onClick={async () => {
-              try {
-                await api('logout', { method: 'POST' })
-                location.reload()
-              } catch {
-                profile.current?.close()
-                p.message = 'No se pudo cerrar la sesión.'
-                refresh()
-              }
-            }}
-          >
-            <LogOut />
-            Cerrar sesión
-          </button>
+      <dialog
+        ref={profile}
+        aria-label="Perfil"
+        className="profile"
+        onClose={() => showDevices(false)}
+      >
+        {devices && hosted ? (
+          <>
+            <button
+              className="tool profile-close"
+              aria-label="Cerrar"
+              onClick={() => profile.current?.close()}
+            >
+              <X />
+            </button>
+            <Devices close={() => showDevices(false)} />
+          </>
+        ) : (
+          <>
+            <div className="heading">
+              <h2>{hosted ? 'Biblioteca privada' : 'Surko Web'}</h2>
+              <Tool label="Cerrar" onClick={() => profile.current!.close()}>
+                <X />
+              </Tool>
+            </div>
+            <p>
+              {hosted
+                ? 'Los favoritos y las listas se comparten en este servidor.'
+                : 'Demo con cuatro pistas instrumentales. Los archivos que abras se quedan en tu navegador.'}
+            </p>
+            {hosted && (
+              <button className="device-link" onClick={() => showDevices(true)}>
+                <Smartphone />
+                <span>
+                  <b>Dispositivos</b>
+                  <small>Subsonic, Navidrome y ReChord</small>
+                </span>
+                <ChevronRight />
+              </button>
+            )}
+            {hosted && (
+              <button
+                className="action"
+                onClick={async () => {
+                  try {
+                    await api('logout', { method: 'POST' })
+                    location.reload()
+                  } catch {
+                    profile.current?.close()
+                    p.message = 'No se pudo cerrar la sesión.'
+                    refresh()
+                  }
+                }}
+              >
+                <LogOut />
+                Cerrar sesión
+              </button>
+            )}
+          </>
         )}
       </dialog>
       <input

@@ -8,13 +8,36 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.4.0
+## Surko Web 0.5.0
 
 El reproductor adapta sus dos columnas al ancho y al alto del navegador. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
 **Inicio** muestra los álbumes añadidos recientemente. Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
 
 **Ahora suena** adopta los colores de la portada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
+
+## Conectar ReChord y clientes Subsonic
+
+### ReChord Navi con cabeceras personalizadas
+
+1. Conserva los datos de tu servidor anterior. Al cambiar la URL en ReChord Navi se borran las claves del formulario. La app asocia las canciones a cada servidor y cuenta.
+2. En la web de Surko abre **Perfil → Dispositivos → Añadir dispositivo** y elige **ReChord Navi · clave API**. Escribe un nombre y la URL HTTPS final de Surko, por ejemplo `https://musica.example.org`, sin `/rest`. Pulsa **Crear acceso**. La clave API se muestra una sola vez.
+3. En ReChord abre **Fuentes → Navidrome**. Introduce primero la URL, deja **Usuario** vacío y pega la clave en **Contraseña o clave API**. Si usas Cloudflare Access, completa sus dos campos en ReChord con un token válido para el dominio de Surko. Añade ahí las demás cabeceras que necesite tu proxy.
+4. Abre **Biblioteca → Navidrome** y selecciona una pista del nuevo servidor. Verifica que aparezca la portada y que puedas avanzar y descargar el original. La sección conserva el nombre Navidrome aunque esté conectada a Surko.
+
+Esta variante requiere HTTPS y rechaza las redirecciones y las páginas HTML de acceso. El proxy debe aceptar `POST /rest/*.view` con cuerpo de formulario, incluidas las solicitudes de portadas y audio. Conserva `Range` y `Content-Range` para los saltos de reproducción. El proxy verifica sus propias cabeceras. Surko valida la clave API o la contraseña del dispositivo.
+
+### Otros métodos de conexión
+
+**Usuario y contraseña.** Elige **Subsonic / Navidrome**, usa la URL raíz de Surko y pulsa **Crear acceso**. Copia **Servidor**, **Usuario** y **Contraseña** al cliente antes de pulsar **Listo**. ReChord Navi también admite este método con HTTPS.
+
+[Ver el formulario de conexión](docs/dispositivo.png)
+
+**Alcance de la API.** Surko ofrece un subconjunto de lectura de Subsonic 1.16.1, con las extensiones OpenSubsonic `formPost`, `apiKeyAuthentication` y `songLyrics` v1. Admite GET y POST de formulario, JSON y XML, métodos con o sin `.view`, autenticación por clave API o por token y sal, y la opción heredada de contraseña. Permite buscar y recorrer el catálogo por páginas, consultar favoritos y listas, obtener portadas, reproducir y descargar originales. Las listas y los favoritos se modifican desde la web. `getLyricsBySongId` entrega las letras locales por línea sin consultar proveedores externos. Cada app decide qué funciones usa. La integración Navidrome de ReChord Navi 1.21.1 consulta el catálogo y el audio. No solicita las letras a Surko.
+
+**ReChord con fuentes de complemento.** Si tu versión solo ofrece añadir una URL de fuente, elige **ReChord · URL de complemento** y usa una dirección HTTPS válida. Copia la URL privada en **Fuentes**. El complemento permite buscar y reproducir. Sus enlaces de audio y portada duran seis horas. El manifiesto contiene una credencial permanente hasta que la revoques.
+
+**Seguridad.** Cada dispositivo autorizado puede leer la biblioteca. Si pierdes el acceso o el teléfono, revócalo en **Dispositivos**. Se bloquearán nuevas peticiones, incluidas las que usen enlaces temporales. Los archivos ya descargados permanecen en el dispositivo. Reiniciar Surko conserva los accesos. Cambiar la clave web del servidor los invalida todos. Usa HTTPS o una red privada de confianza y evita registrar URL completas, parámetros o cabeceras privadas en el proxy.
 
 ## Letras sincronizadas
 
@@ -36,12 +59,12 @@ Si la canción no aparece, revisa las etiquetas de artista y título, comprueba 
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
 - **Música local** permite abrir un archivo del equipo sin enviarlo al NAS. El archivo permanece en la sesión de ese navegador.
-- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra la clave ni el audio. Las cuentas individuales, OpenSubsonic, la transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
+- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra la clave ni el audio. Las cuentas individuales, la transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.4.0 .
+docker build -t surko:0.5.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -55,10 +78,11 @@ npm ci
 npm run build
 cargo clippy --locked -- -D warnings
 python3 tests/fixtures.py ./prueba
+cp docs/icon.png "prueba/music/Vera Norte/A contraluz/cover.png"
 SURKO_MUSIC="$PWD/prueba/music" SURKO_DATA="$PWD/prueba/data" cargo run --locked
 ```
 
-En una segunda terminal, desde la misma carpeta, ejecuta las pruebas sobre ese entorno desechable. El archivo inválido y el enlace simbólico comprueban el tratamiento de entradas no válidas. El primer escaneo debe indexar siete pistas y registrar una omisión. Para probar persistencia, reinicia el servidor con las mismas rutas y repite la prueba de API con CHECK_PERSISTENCE=1.
+En una segunda terminal, desde la misma carpeta, ejecuta las pruebas sobre ese entorno desechable. El archivo inválido y el enlace simbólico comprueban el tratamiento de entradas no válidas. El primer escaneo debe indexar siete pistas y registrar una omisión. La prueba de clientes crea temporalmente 500 enlaces físicos para verificar la paginación de ReChord Navi. Para probar persistencia, reinicia el servidor con las mismas rutas y repite la prueba de API con CHECK_PERSISTENCE=1.
 
 ```bash
 npm install --no-save --package-lock=false playwright
@@ -66,6 +90,7 @@ export CHROMIUM=/usr/bin/chromium
 export SURKO_FIXTURE="$PWD/prueba"
 export KEY_FILE="$SURKO_FIXTURE/data/clave.txt"
 python3 tests/library.py
+python3 tests/clients.py
 node tests/browser.cjs
 node tests/smoke.cjs
 ```

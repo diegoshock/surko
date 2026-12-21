@@ -1,10 +1,16 @@
-# Surko 0.4.0 para Unraid
+# Surko 0.5.0 para Unraid
 
 Un solo contenedor Linux x86-64. Usa únicamente una red de confianza. HTTP no cifra la clave ni el audio. No expongas el puerto a Internet.
 
-## Actualizar desde 0.3
+## Actualizar desde 0.3 o 0.4
 
-Si usas `ghcr.io/diegoshock/surko:latest`, conserva la plantilla y ambos volúmenes. Antes de actualizar, puedes detener Surko y respaldar la carpeta de datos. En **Docker → Check for Updates** aplica la actualización de Surko. Si el repositorio está fijado a la etiqueta `0.3.0`, cámbiala a `0.4.0`. Recarga la página e inicia sesión con la misma clave. No necesitas reinstalar la plantilla ni cambiar permisos.
+Si usas `ghcr.io/diegoshock/surko:latest`, conserva la plantilla y ambos volúmenes. Antes de actualizar, puedes detener Surko y respaldar la carpeta de datos. En **Docker → Check for Updates** aplica la actualización de Surko. Si el repositorio está fijado a la etiqueta `0.3.0` o `0.4.0`, cámbiala a `0.5.0`. Recarga la página e inicia sesión con la misma clave. No necesitas reinstalar la plantilla ni cambiar permisos.
+
+El primer escaneo tras actualizar vuelve a leer las etiquetas para incorporar canales, género y año. Puede tardar si la biblioteca es grande. Los archivos de música permanecen en solo lectura. Las siguientes pasadas vuelven a ser incrementales.
+
+Para vincular un teléfono abre **Perfil → Dispositivos → Añadir dispositivo**. En **ReChord Navi · clave API** usa la URL HTTPS final de Surko. En el móvil, abre **Fuentes → Navidrome**, escribe la URL primero, deja el usuario vacío y pega la clave API. Si tienes un proxy, debe permitir `POST /rest/*.view` sin redirecciones.
+
+Elige **Subsonic / Navidrome** para los clientes que piden usuario y contraseña. Usa la dirección de Surko sin `/rest`. Por ejemplo, `http://IP-DE-UNRAID:4690` en una red privada si tu app admite HTTP. Usa HTTPS con tu proxy. Todos los métodos comparten el puerto de la web. Consulta la [guía para ReChord y Subsonic](https://github.com/diegoshock/surko#conectar-rechord-y-clientes-subsonic).
 
 En **Letra**, pulsa **Activar letras en línea** si quieres usar LyricsPlus y LRCLIB. El contenedor necesita acceso saliente HTTPS a `lyricsplus.binimum.org` y `lrclib.net`. No hay que abrir puertos en el router. Consulta las [opciones de letras y privacidad](https://github.com/diegoshock/surko#letras-sincronizadas).
 
@@ -30,7 +36,7 @@ mkdir -p "$dir" && curl -fsSL https://raw.githubusercontent.com/diegoshock/surko
 | Imagen | `ghcr.io/diegoshock/surko:latest` | GitHub Container Registry |
 | Puerto | `4690/tcp` | Interfaz web y API |
 | Música | `/mnt/user/music` → `/music` | Solo lectura |
-| Datos | `/mnt/user/appdata/surko` → `/data` | Catálogo, listas y clave |
+| Datos | `/mnt/user/appdata/surko` → `/data` | Catálogo, accesos, listas y clave |
 | `SURKO_SCAN_MINUTES` | `0` | Intervalo de escaneo opcional |
 
 4. Consulta la clave en una terminal privada. Abre `http://IP-DE-UNRAID:4690/`, pega la clave y entra en **Biblioteca**. Surko escanea al arrancar.
@@ -41,7 +47,7 @@ docker exec surko cat /data/clave.txt
 
 ## Instalación local sin registro
 
-Si descargaste el paquete **Surko-0.4.0-Unraid.zip**, puedes instalarlo sin acceder a GHCR. Elige este método o el anterior. Para el instalador automático deja que el script cree la carpeta de datos.
+Si descargaste el paquete **Surko-0.5.0-Unraid.zip**, puedes instalarlo sin acceder a GHCR. Elige este método o el anterior. Para el instalador automático deja que el script cree la carpeta de datos.
 
 1. Descomprime el ZIP y copia la carpeta completa a un directorio privado del NAS, separado de tu música y de la futura carpeta de datos. Mantén juntos el script, la imagen, su identificador y las sumas de verificación.
 2. En la terminal de Unraid, entra en esa carpeta. Usa una ruta real del servidor para tu biblioteca. Puedes empezar con la carpeta de un álbum. Si tu música está en `/mnt/user/music`, ejecuta lo siguiente.
@@ -63,7 +69,7 @@ El instalador verifica el paquete, carga la imagen local y crea el contenedor `s
 
 ## Alternativa desde Docker en Unraid
 
-Si prefieres gestionar la configuración mediante plantilla, sigue este método en lugar del script. Carga la imagen desde la carpeta descomprimida con `docker load -i surko-0.4.0-amd64.tar.gz`. Prepara una carpeta de datos exclusiva para Surko, escribible por 99:100. Copia `surko-local.xml` como `/boot/config/plugins/dockerMan/templates-user/my-surko.xml` si no existe una plantilla con ese nombre. En **Docker → Add Container**, selecciona la plantilla de usuario y ajusta música, datos y puerto. La etiqueta `surko:0.4.0` es local. Si tu versión de DockerMan intenta descargarla desde Internet, usa el comando manual con la imagen cargada.
+Si prefieres gestionar la configuración mediante plantilla, sigue este método en lugar del script. Carga la imagen desde la carpeta descomprimida con `docker load -i surko-0.5.0-amd64.tar.gz`. Prepara una carpeta de datos exclusiva para Surko, escribible por 99:100. Copia `surko-local.xml` como `/boot/config/plugins/dockerMan/templates-user/my-surko.xml` si no existe una plantilla con ese nombre. En **Docker → Add Container**, selecciona la plantilla de usuario y ajusta música, datos y puerto. La etiqueta `surko:0.5.0` es local. Si tu versión de DockerMan intenta descargarla desde Internet, usa el comando manual con la imagen cargada.
 
 ## Comando manual y reutilización de datos
 
@@ -74,15 +80,15 @@ docker run -d --name surko --read-only --cap-drop=ALL --security-opt=no-new-priv
   -p 4690:4690 \
   --mount type=bind,src=/mnt/user/music,dst=/music,readonly \
   --mount type=bind,src=/mnt/user/appdata/surko,dst=/data \
-  surko:0.4.0
+  surko:0.5.0
 ```
 
 ## Datos y diagnóstico
 
 - `/music` se monta en solo lectura. Si ves cero pistas, revisa la ruta del host, la lectura del usuario 99 y el registro con `docker logs --tail 30 surko`. El registro puede mostrar nombres de archivos.
 - `/data` contiene la base SQLite y `clave.txt`. No compartas ese directorio por SMB ni lo sitúes dentro de la música. Para una copia consistente, detén el contenedor y guarda el directorio completo. Los favoritos permanecen al reiniciar. Las sesiones se invalidan y puedes volver a entrar con la misma clave.
-- Para cambiar la clave, detén Surko, mueve `clave.txt` a un lugar privado fuera de la carpeta de datos y vuelve a iniciar. Se genera una clave nueva.
+- Para cambiar la clave, detén Surko, mueve `clave.txt` a un lugar privado fuera de la carpeta de datos y vuelve a iniciar. Se genera una clave nueva. Los accesos de dispositivos anteriores dejan de funcionar. Revócalos y crea otros desde el perfil.
 - Escaneo al iniciar y manual. La variable opcional `SURKO_SCAN_MINUTES` permite programar un intervalo en minutos. El valor 0 desactiva la programación para evitar despertar discos por temporizadores.
 - Para detener la prueba, usa **Docker → surko → Stop**. Los archivos de tu biblioteca permanecen intactos.
-- Solo hay una biblioteca privada compartida y una clave de acceso. Esta versión sirve los originales. La reproducción depende del navegador, en particular para ALAC. No incluye conversión con FFmpeg ni API OpenSubsonic. La cola reproduce la página elegida con un máximo de 60 pistas.
+- Hay una biblioteca privada compartida, una clave web y accesos por dispositivo. Esta versión sirve los originales. La reproducción depende del navegador, en particular para ALAC. La API Subsonic permite lectura y descarga sin transcodificar. La cola web reproduce la página elegida con un máximo de 60 pistas.
 - La plantilla y el instalador todavía requieren validación en un NAS Unraid real. Esta plantilla manual no implica que Surko ya esté en Community Apps.

@@ -1,4 +1,5 @@
 mod access;
+mod clients;
 mod library;
 mod online;
 use access::Access;
@@ -156,6 +157,7 @@ async fn privacy(request: Request, next: Next) -> Response {
     let h = response.headers_mut();
     h.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
     h.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
+    h.insert(header::REFERRER_POLICY, "no-referrer".parse().unwrap());
     h.insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
     response
 }
@@ -189,6 +191,8 @@ async fn main() -> anyhow::Result<()> {
     };
     let protected = Router::new()
         .route("/status", get(status))
+        .route("/devices", get(clients::list).post(clients::create))
+        .route("/devices/{id}", axum::routing::delete(clients::revoke))
         .route("/scan", post(scan))
         .route("/tracks", get(tracks))
         .route("/tracks/{id}/playlists", get(playlists).put(membership))
@@ -204,6 +208,7 @@ async fn main() -> anyhow::Result<()> {
         ));
     let routes = Router::new()
         .nest("/api", protected)
+        .merge(clients::routes())
         .route("/api/login", post(access::login))
         .route("/", get(async || Html(include_str!("../dist/index.html"))))
         .route("/healthz", get(async || "ok"))

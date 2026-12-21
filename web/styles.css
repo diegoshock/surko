@@ -1824,3 +1824,125 @@ dialog,
     animation: none !important;
   }
 }
+
+/* Connected clients */
+.profile {
+  max-height: min(90dvh, 770px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.device-link,
+.paired,
+.pair-field > div {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 12px;
+}
+.device-link {
+  margin-top: 22px;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 15px;
+  background: #ffffff0b;
+}
+.device-link span,
+.paired > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.device-link small,
+.paired small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.profile-close {
+  position: absolute;
+  right: 18px;
+  top: 20px;
+}
+.devices .heading {
+  margin: 0 30px 18px 0;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 38px;
+}
+.devices .heading h2 {
+  font-size: 21px;
+  letter-spacing: -0.025em;
+}
+.devices .heading > svg {
+  display: none;
+}
+.devices .heading button {
+  margin-left: -9px;
+  width: 34px;
+  height: 34px;
+}
+.devices strong {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.devices label {
+  display: block;
+  font-size: 14px;
+  margin: 17px 0 6px;
+}
+.devices input,
+.devices select {
+  margin: 7px 0 0;
+  padding: 10px 12px;
+  border-radius: 11px;
+  font-size: 16px;
+  background: #ffffff0e;
+  border: 1px solid var(--edge);
+  width: 100%;
+  min-width: 0;
+}
+.devices option {
+  background: #211c1a;
+}
+.pair-field > div {
+  gap: 3px;
+}
+.pair-field input {
+  margin: 0;
+}
+.pair-field small {
+  font-size: 12px;
+}
+.devices .warning,
+.devices [role='alert'] {
+  color: #ffc293;
+}
+.devices .action {
+  margin: 20px 0 7px;
+}
+.paired {
+  margin-top: 12px;
+  border-top: 1px solid var(--edge);
+  padding-top: 13px;
+  gap: 4px;
+}
+.profile .tool:hover {
+  background: #ffffff0d;
+}
+@media (max-width: 480px) {
+  .profile {
+    padding: 20px;
+  }
+  .profile-close {
+    right: 9px;
+    top: 14px;
+  }
+  .devices .heading h2 {
+    font-size: 18px;
+  }
+  .devices .heading {
+    gap: 2px;
+    margin-bottom: 10px;
+  }
+}

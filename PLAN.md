@@ -1,6 +1,6 @@
 # Surko · Del reproductor al servidor musical
 
-El primer objetivo es poder elegir un álbum FLAC del NAS y escucharlo de principio a fin con la pantalla apagada en un cliente compatible. La misma biblioteca debe estar disponible para el reproductor web y para una aplicación OpenSubsonic. La versión 0.4 permite escuchar archivos del NAS desde el navegador, explorar artistas y álbumes, gestionar listas y consultar letras sincronizadas. Consulta el README para conocer el alcance actual. Este plan describe el objetivo completo, incluidas funciones pendientes.
+El primer objetivo es poder elegir un álbum FLAC del NAS y escucharlo de principio a fin con la pantalla apagada en un cliente compatible. La misma biblioteca debe estar disponible para el reproductor web y para una aplicación OpenSubsonic. La versión 0.5 permite escuchar archivos del NAS desde el navegador, explorar artistas y álbumes, gestionar listas y consultar letras sincronizadas. También incorpora accesos revocables por dispositivo para el catálogo de lectura Subsonic, letras locales por línea y una fuente de complemento para ReChord. Consulta el README para conocer el alcance actual. Este plan describe el objetivo completo, incluidas funciones pendientes.
 
 ## Qué aporta cada referencia
 

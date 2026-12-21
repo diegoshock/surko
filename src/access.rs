@@ -29,6 +29,15 @@ pub struct Access {
 }
 
 impl Access {
+    // Per-device credentials are derived from the installation secret. Only
+    // public device IDs are stored in SQLite. Rotating clave.txt invalidates all.
+    pub(crate) fn sign(&self, purpose: &str) -> String {
+        use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+        use ring::hmac;
+        let key = hmac::Key::new(hmac::HMAC_SHA256, self.key.as_bytes());
+        URL_SAFE_NO_PAD.encode(hmac::sign(&key, purpose.as_bytes()).as_ref())
+    }
+
     pub fn load(data: &Path) -> Result<Self> {
         let path = data.join("clave.txt");
         if !path.try_exists()? {

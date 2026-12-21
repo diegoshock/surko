@@ -22,7 +22,7 @@ pub struct Library {
 #[derive(Serialize, Default, Clone)]
 pub struct Status {
     pub busy: bool,
-    visited: u64,
+    pub(crate) visited: u64,
     updated: u64,
     skipped: u64,
     pub failed: bool,
@@ -115,7 +115,8 @@ impl Library {
             db: data.join("surko.sqlite3"),
             status: Default::default(),
         };
-        lib.connect()?.execute_batch("
+        let mut db = lib.connect()?;
+        db.execute_batch("
             PRAGMA journal_mode=WAL;
             CREATE TABLE IF NOT EXISTS tracks (
               id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE NOT NULL,
@@ -123,6 +124,7 @@ impl Library {
               title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, album_artist TEXT NOT NULL,
               disc INTEGER, number INTEGER, duration REAL, format TEXT, hz INTEGER, bits INTEGER,
               bitrate INTEGER, search TEXT, embedded INTEGER,
+              channels INTEGER, genre TEXT, year INTEGER,
               favorite INTEGER NOT NULL DEFAULT 0, available INTEGER NOT NULL DEFAULT 1
             );
             CREATE TABLE IF NOT EXISTS playlist_tracks (
@@ -130,11 +132,43 @@ impl Library {
                 name TEXT NOT NULL, track_id INTEGER NOT NULL REFERENCES tracks(id),
                 UNIQUE(name,track_id)
             );
+            CREATE TABLE IF NOT EXISTS favorite_dates (
+              track_id INTEGER PRIMARY KEY, since TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+            );
+            INSERT OR IGNORE INTO favorite_dates(track_id) SELECT id FROM tracks WHERE favorite=1;
+            CREATE TRIGGER IF NOT EXISTS favorite_added AFTER UPDATE OF favorite ON tracks
+                WHEN new.favorite=1 BEGIN
+                INSERT OR IGNORE INTO favorite_dates(track_id) VALUES(new.id);
+            END;
+            CREATE TRIGGER IF NOT EXISTS favorite_removed AFTER UPDATE OF favorite ON tracks
+                WHEN new.favorite=0 BEGIN
+                DELETE FROM favorite_dates WHERE track_id=new.id;
+            END;
+            CREATE TABLE IF NOT EXISTS devices (
+                id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, base TEXT NOT NULL
+            );
             CREATE INDEX IF NOT EXISTS play_order ON tracks(available,album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path);
         ")?;
+        // Preserve track IDs, favorites and playlist entries on upgrades.
+        // NULL marks a pre-0.5 row. The next scan reads its missing tags once.
+        if !db
+            .prepare("SELECT * FROM tracks LIMIT 0")?
+            .column_names()
+            .contains(&"channels")
+        {
+            let tx = db.transaction()?;
+            tx.execute_batch(
+                "
+                ALTER TABLE tracks ADD COLUMN channels INTEGER;
+                ALTER TABLE tracks ADD COLUMN genre TEXT;
+                ALTER TABLE tracks ADD COLUMN year INTEGER;
+            ",
+            )?;
+            tx.commit()?;
+        }
         Ok(lib)
     }
-    fn connect(&self) -> Result<Connection> {
+    pub(crate) fn connect(&self) -> Result<Connection> {
         let db = Connection::open(&self.db)?;
         db.busy_timeout(Duration::from_secs(5))?;
         db.execute_batch("PRAGMA temp_store=MEMORY; PRAGMA synchronous=NORMAL;")?;
@@ -256,7 +290,7 @@ impl Library {
             .as_nanos() as i64;
         if db
             .prepare_cached(
-                "SELECT 1 FROM tracks WHERE path=? AND size=? AND modified=? AND available=1",
+                "SELECT 1 FROM tracks WHERE path=? AND size=? AND modified=? AND available=1 AND channels IS NOT NULL",
             )?
             .exists(params![name, size, stamp])?
         {
@@ -290,17 +324,19 @@ impl Library {
         let search = normalize(&format!("{title} {artist} {album} {album_artist}"));
         let embedded = picture(&audio).is_some();
         db.prepare_cached("
-            INSERT INTO tracks (path,size,modified,title,artist,album,album_artist,disc,number,duration,format,hz,bits,bitrate,search,embedded)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO tracks (path,size,modified,title,artist,album,album_artist,disc,number,duration,format,hz,bits,bitrate,search,embedded,channels,genre,year)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(path) DO UPDATE SET
               size=excluded.size, modified=excluded.modified, title=excluded.title, artist=excluded.artist,
               album=excluded.album, album_artist=excluded.album_artist, disc=excluded.disc, number=excluded.number,
               duration=excluded.duration, format=excluded.format, hz=excluded.hz, bits=excluded.bits,
-              bitrate=excluded.bitrate, search=excluded.search, embedded=excluded.embedded, available=1")?
+              bitrate=excluded.bitrate, search=excluded.search, embedded=excluded.embedded,
+              channels=excluded.channels, genre=excluded.genre, year=excluded.year, available=1")?
           .execute(params![name,size,stamp,title.as_ref(),artist.as_ref(),album.as_ref(),album_artist,
              tag.and_then(|t|t.disk()).unwrap_or(1),tag.and_then(|t|t.track()).unwrap_or(0),
              seconds,extension(path).to_uppercase(),properties.sample_rate(),properties.bit_depth(),
-             properties.audio_bitrate().or(properties.overall_bitrate()),search,embedded])?;
+             properties.audio_bitrate().or(properties.overall_bitrate()),search,embedded,
+             properties.channels().unwrap_or(0), tag.and_then(|t|t.genre()), tag.and_then(|t|t.year())])?;
         Ok(true)
     }
 
