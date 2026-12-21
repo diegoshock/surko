@@ -1,0 +1,937 @@
+import { createRoot } from 'react-dom/client'
+import {
+  useState,
+  useEffect,
+  useReducer,
+  useLayoutEffect,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import {
+  Library,
+  AudioLines,
+  House,
+  Music2,
+  UserRound,
+  Ellipsis,
+  Quote,
+  Maximize,
+  Minimize,
+  ListPlus,
+  Info,
+  SlidersHorizontal,
+  Star,
+  Disc3,
+  ListMusic,
+  Mic2,
+  Rewind,
+  FastForward,
+  FileAudio,
+  Laptop,
+  Play,
+  Pause,
+  Repeat1,
+  Volume2,
+  VolumeX,
+  Timer,
+  FolderOpen,
+  Gauge,
+  Search,
+  X,
+  Minus,
+  Plus,
+  AudioWaveform,
+  Headphones,
+  LogOut,
+} from 'lucide-react'
+import { Mark } from './art'
+import { themes } from './music'
+import { DemoPlayer, Player } from './player'
+import { StreamPlayer, api, hosted } from './stream'
+import {
+  sampleColors,
+  AccessGate,
+  Catalog,
+  Home,
+  PlaylistPicker,
+  Artwork,
+  quality,
+  setFavorite,
+} from './catalog'
+
+const time = (s: number) =>
+  Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
+const khz = (hz: number) => (hz / 1000).toLocaleString('es-ES') + ' kHz'
+const pc = (n: number) => ({ '--value': n * 100 + '%' }) as CSSProperties
+
+function Tool({
+  label,
+  onClick,
+  active,
+  children,
+}: {
+  label: string
+  onClick: () => void
+  active?: boolean
+  children: ReactNode
+}) {
+  return (
+    <button
+      className="tool"
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ArtPanel({
+  p,
+  palette,
+  fav,
+  like,
+  showAudio,
+  settings,
+}: {
+  p: Player
+  palette: (colors: ReturnType<typeof sampleColors>) => void
+  fav: boolean
+  like: () => void
+  showAudio: () => void
+  settings: () => void
+}) {
+  const t = p.track
+  const [menu, setMenu] = useState(false)
+  const [lists, setLists] = useState(false)
+  const more = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: PointerEvent) => {
+      if (!more.current?.contains(e.target as Node)) setMenu(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(false)
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [menu])
+  return (
+    <section className="release">
+      <div className="hero">
+        <Artwork t={t} palette={palette} />
+      </div>
+      <div className="caption">
+        <div className="metadata">
+          <h1 title={t.title}>{t.title}</h1>
+          <p title={t.album}>{t.artist}</p>
+        </div>
+        <Tool
+          label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+          active={fav}
+          onClick={like}
+        >
+          <Star fill={fav ? 'currentColor' : 'none'} />
+        </Tool>
+        <div className="more" ref={more}>
+          <Tool
+            label="Más opciones"
+            active={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            <Ellipsis />
+          </Tool>
+          {menu && (
+            <div className="popup" onClick={() => setMenu(false)}>
+              {t.remote && (
+                <button onClick={() => setLists(true)}>
+                  <ListPlus />
+                  Añadir a una lista
+                </button>
+              )}
+              <button
+                aria-pressed={p.repeat}
+                onClick={() => p.restart(() => (p.repeat = !p.repeat))}
+              >
+                <Repeat1 />
+                {p.repeat ? 'Desactivar repetición' : 'Repetir canción'}
+              </button>
+              <button onClick={showAudio}>
+                <Info />
+                Información de la canción
+              </button>
+              <button onClick={settings}>
+                <Timer />
+                Temporizador
+              </button>
+              <button onClick={settings}>
+                <SlidersHorizontal />
+                Ajustes de audio
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+      {lists && t.remote && (
+        <PlaylistPicker track={t} close={() => setLists(false)} />
+      )}
+    </section>
+  )
+}
+
+function Lyrics({ p }: { p: Player }) {
+  const [offset, setOffset] = useState(0)
+  const [adjust, setAdjust] = useState(false)
+  const { lyrics, cues, syllables } = p.track
+  const lineDuration = p.track.length / Math.max(1, lyrics.length)
+  const current = Math.max(0, (p.time + offset) / lineDuration)
+  const index = cues
+    ? cues.findLastIndex((at) => at <= p.time + offset)
+    : Math.min(lyrics.length - 1, Math.floor(current))
+  const scroll = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = scroll.current
+    if (!el) return
+    const align = () => {
+      const row = el.querySelector<HTMLElement>('.lit')
+      el.style.transform = 'translateY(-' + (row?.offsetTop ?? 0) + 'px)'
+    }
+    align()
+    const observer = new ResizeObserver(align)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [index, lyrics])
+  if (!lyrics.length)
+    return (
+      <section className="empty">
+        <Mic2 />
+        <h2>Sin letra sincronizada</h2>
+        {hosted ? (
+          <p>
+            Coloca un archivo .lrc o .elrc junto a la canción, con el mismo
+            nombre base.
+          </p>
+        ) : (
+          <>
+            <p>Prueba el resaltado por palabra con «Donde cae el sol».</p>
+            <button className="action" onClick={() => p.select(0)}>
+              <Play />
+              Escuchar demo
+            </button>
+          </>
+        )}
+      </section>
+    )
+  return (
+    <>
+      <div className="lyrics">
+        <div className="scroll" ref={scroll}>
+          {lyrics.slice(Math.max(0, index - 5), index + 8).map((line, pos) => {
+            const i = pos + Math.max(0, index - 5)
+            const parts = syllables?.[i]
+            const words = parts?.length
+              ? parts.map((part) => part.text)
+              : line.split(' ')
+            return (
+              <button
+                key={i}
+                tabIndex={i === Math.max(0, index) ? 0 : -1}
+                className={i === index ? 'lit' : i < index ? 'spent' : ''}
+                onClick={() =>
+                  p.seek((cues?.[i] ?? i * lineDuration) - offset + 0.01)
+                }
+              >
+                {words.map((word, j) => (
+                  <span
+                    key={j}
+                    className={
+                      i === index &&
+                      (parts?.length
+                        ? parts[j].at <= p.time + offset
+                        : cues || j <= (current - index) * words.length)
+                        ? 'sung'
+                        : ''
+                    }
+                  >
+                    {word}
+                    {parts?.length ? '' : ' '}
+                  </span>
+                ))}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="sync">
+        <button onClick={() => setAdjust(!adjust)}>
+          <AudioLines />
+          {adjust
+            ? 'Sincronía'
+            : cues && !syllables?.[index]?.length
+              ? 'Línea a línea'
+              : 'Palabra a palabra'}
+        </button>
+        {adjust ? (
+          <>
+            <Tool
+              label="Retrasar letra"
+              onClick={() => setOffset(Math.max(-4, offset - 0.25))}
+            >
+              <Minus />
+            </Tool>
+            <button onClick={() => setOffset(0)} title="Restablecer">
+              {offset.toFixed(2)} s
+            </button>
+            <Tool
+              label="Adelantar letra"
+              onClick={() => setOffset(Math.min(4, offset + 0.25))}
+            >
+              <Plus />
+            </Tool>
+          </>
+        ) : (
+          <span>{cues ? 'LRC local' : 'Letra de muestra'}</span>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Signal({ p }: { p: Player }) {
+  const t = p.track
+  const rows = [
+    [Disc3, t.album, t.artist],
+    [
+      FileAudio,
+      'Fuente',
+      t.remote
+        ? quality(t)
+        : t.file
+          ? t.file.name
+          : 'Sintetizador local · PCM a 44,1 kHz',
+    ],
+    [
+      AudioWaveform,
+      hosted ? 'Transferencia' : 'Procesamiento',
+      hosted
+        ? t.file
+          ? 'Archivo local'
+          : 'Original · HTTP Range' +
+            (t.remote?.bitrate ? ' · ' + t.remote.bitrate + ' kbps' : '')
+        : khz(t.buffer!.sampleRate) +
+          ' · Float32 · ' +
+          t.buffer!.numberOfChannels +
+          ' canal(es)',
+    ],
+    [
+      Gauge,
+      'Reproducción',
+      p.rate +
+        '× · ' +
+        (p.fade ? 'Fundido de ' + p.fade + ' s' : 'Sin fundido'),
+    ],
+    [
+      Headphones,
+      'Salida del navegador',
+      hosted
+        ? 'Reproductor nativo del navegador'
+        : p.ctx
+          ? khz(p.ctx.sampleRate) + ' · Web Audio'
+          : 'Pendiente de iniciar audio',
+    ],
+  ] as const
+  return (
+    <div className="signal">
+      {rows.map(([Icon, title, detail]) => (
+        <div key={title}>
+          <Icon />
+          <div>
+            <b>{title}</b>
+            <p>{detail}</p>
+          </div>
+        </div>
+      ))}
+      <small>
+        El navegador no puede verificar la salida bit a bit del DAC.
+      </small>
+    </div>
+  )
+}
+
+function TrackList({
+  p,
+  choose,
+  onlyFav = false,
+  liked = [],
+  query = '',
+}: {
+  p: Player
+  choose: (i: number) => void
+  onlyFav?: boolean
+  liked?: number[]
+  query?: string
+}) {
+  const matches = p.tracks
+    .map((t, i) => ({ t, i }))
+    .filter(
+      ({ t, i }) =>
+        (!onlyFav || liked.includes(i)) &&
+        [t.title, t.artist, t.album]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.toLowerCase().trim()),
+    )
+  return (
+    <div className="songs">
+      {matches.map(({ t, i }) => (
+        <button
+          key={i}
+          className={i === p.index ? 'chosen' : ''}
+          onClick={() => choose(i)}
+        >
+          <Artwork small t={t} />
+          <div>
+            <strong>{t.title}</strong>
+            <p>{t.artist}</p>
+          </div>
+          {i === p.index && <AudioLines />}
+          <small>{time(t.length)}</small>
+        </button>
+      ))}
+      {!matches.length && <p>No hay canciones con este filtro.</p>}
+    </div>
+  )
+}
+
+function Progress({ p }: { p: Player }) {
+  const length = p.track.length
+  const now = Math.min(p.time, length)
+  return (
+    <div className="progress">
+      <div className="wave">
+        <input
+          type="range"
+          aria-label="Posición"
+          min="0"
+          max={length}
+          step=".1"
+          style={pc(now / (length || 1))}
+          value={now}
+          onChange={(e) => p.seek(+e.target.value)}
+        />
+      </div>
+      <time>{time(now)}</time>
+      <time>−{time(length - now)}</time>
+    </div>
+  )
+}
+const tabs = [
+  ['Letra', Quote],
+  ['Cola', ListMusic],
+  ['Audio', SlidersHorizontal],
+] as const
+type Screen = 'home' | 'library' | 'playing' | 'search'
+
+function App() {
+  const [, refresh] = useReducer((n) => n + 1, 0)
+  const [p] = useState<Player>(() =>
+    hosted ? new StreamPlayer(refresh) : new DemoPlayer(refresh),
+  )
+  const server = p instanceof StreamPlayer ? p : null
+  const [page, navigate] = useState<Screen>(hosted ? 'home' : 'playing')
+  const playing = page === 'playing'
+  const browsing = page === 'library' || page === 'search'
+  const [full, setFull] = useState(false)
+  const profile = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const change = () => setFull(!!document.fullscreenElement)
+    document.addEventListener('fullscreenchange', change)
+    return () => document.removeEventListener('fullscreenchange', change)
+  }, [])
+  useEffect(() => {
+    if (page === 'search')
+      document.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+  }, [page])
+
+  const [tab, setTab] = useState(0)
+  const [liked, like] = useState<number[]>([])
+  const [onlyFav, filter] = useState(false)
+  const [query, search] = useState('')
+
+  const file = useRef<HTMLInputElement>(null)
+  const prefs = useRef<HTMLDialogElement>(null)
+  const choose = (i: number) => {
+    if (!p.tracks.length) {
+      navigate('library')
+      return
+    }
+    p.select(i)
+    navigate('playing')
+  }
+  const toggle = () =>
+    !p.tracks.length ? navigate('library') : p.playing ? p.pause() : p.play()
+  useEffect(() => {
+    const tick = window.setInterval(() => {
+      if (p.playing || p.deadline) refresh()
+    }, 100)
+    function keys(e: KeyboardEvent) {
+      if (
+        e.target === document.body &&
+        e.code === 'Space' &&
+        !document.querySelector('dialog[open]')
+      ) {
+        e.preventDefault()
+        toggle()
+      }
+    }
+    window.addEventListener('keydown', keys)
+    return () => {
+      clearInterval(tick)
+      window.clearTimeout(p.timer)
+      server?.dispose()
+      window.removeEventListener('keydown', keys)
+    }
+  }, [])
+  const [color, override] = useState<{
+    id: number
+    accent: string
+    sky: string
+  }>()
+  const [base, shade] = themes[p.track.art]
+  const matched = color && color.id === p.track.remote?.id
+  const accent = matched ? color.accent : base
+  const sky = matched ? color.sky : shade
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !p.tracks.length) return
+    const ms = navigator.mediaSession
+    const { title, album, artist, remote } = p.track
+    ms.metadata = new MediaMetadata({
+      title,
+      album,
+      artist,
+      artwork: remote ? [{ src: '/api/tracks/' + remote.id + '/cover' }] : [],
+    })
+    const handlers: Partial<
+      Record<MediaSessionAction, MediaSessionActionHandler>
+    > = {
+      play: () => void p.play(),
+      pause: () => p.pause(),
+      nexttrack: () => p.select(p.index + 1),
+      previoustrack: () => p.select(p.index - 1),
+      seekto: ({ seekTime }) => {
+        if (seekTime !== undefined) p.seek(seekTime)
+      },
+    }
+    const actions = Object.keys(handlers) as MediaSessionAction[]
+    for (const action of actions) {
+      try {
+        ms.setActionHandler(action, handlers[action]!)
+      } catch {
+        /* Unsupported on this device. */
+      }
+    }
+    return () => {
+      ms.metadata = null
+      for (const action of actions) {
+        try {
+          ms.setActionHandler(action, null)
+        } catch {}
+      }
+    }
+  }, [p, p.track])
+  const fav = p.track.remote?.favorite ?? liked.includes(p.index)
+  const settings = () => prefs.current!.showModal()
+  const open = () => file.current!.click()
+  const recentVolume = useRef(0.75)
+  return (
+    <div
+      className={
+        'app ' +
+        (hosted ? 'hosted ' : '') +
+        (playing ? 'immersive ' : '') +
+        (p.playing ? 'on' : '')
+      }
+      style={{ '--accent': accent, '--sky': sky } as CSSProperties}
+    >
+      {p.tracks.length > 0 && (
+        <div className="ambience" aria-hidden="true">
+          <Artwork small t={p.track} />
+        </div>
+      )}
+      <header>
+        <div className="bar">
+          <button className="brand" onClick={() => navigate('home')}>
+            <Mark />
+            surko
+          </button>
+          <nav aria-label="Principal">
+            <button
+              aria-current={page === 'home' || playing ? 'page' : undefined}
+              onClick={() => navigate('home')}
+            >
+              <House />
+              Inicio
+            </button>
+            <button
+              aria-current={page === 'library' ? 'page' : undefined}
+              onClick={() => navigate('library')}
+            >
+              <Library />
+              Biblioteca
+            </button>
+            <button onClick={open}>
+              <Music2 />
+              Música local
+            </button>
+            <button
+              aria-current={page === 'search' ? 'page' : undefined}
+              onClick={() => {
+                navigate('search')
+                document
+                  .querySelector<HTMLInputElement>('input[type=search]')
+                  ?.focus()
+              }}
+            >
+              <Search />
+              Buscar
+            </button>
+          </nav>
+          <div className="prefs">
+            <Tool label="Ajustes de reproducción" onClick={settings}>
+              <SlidersHorizontal />
+            </Tool>
+            <Tool label="Perfil" onClick={() => profile.current!.showModal()}>
+              <UserRound />
+            </Tool>
+          </div>
+        </div>
+      </header>
+      <dialog ref={profile} aria-label="Perfil">
+        <div className="heading">
+          <h2>{hosted ? 'Biblioteca privada' : 'Surko Web'}</h2>
+          <Tool label="Cerrar" onClick={() => profile.current!.close()}>
+            <X />
+          </Tool>
+        </div>
+        <p>
+          {hosted
+            ? 'Los favoritos y las listas se comparten en este servidor.'
+            : 'Demo con cuatro pistas instrumentales. Los archivos que abras se quedan en tu navegador.'}
+        </p>
+        {hosted && (
+          <button
+            className="action"
+            onClick={async () => {
+              try {
+                await api('logout', { method: 'POST' })
+                location.reload()
+              } catch {
+                profile.current?.close()
+                p.message = 'No se pudo cerrar la sesión.'
+                refresh()
+              }
+            }}
+          >
+            <LogOut />
+            Cerrar sesión
+          </button>
+        )}
+      </dialog>
+      <input
+        hidden
+        type="file"
+        accept="audio/*,.flac,.m4a,.opus"
+        ref={file}
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f && (await p.open(f))) {
+            like(hosted ? [] : liked.filter((i) => i !== 4))
+            navigate('playing')
+            setTab(2)
+          }
+        }}
+      />
+      <main>
+        {page === 'home' && (
+          <Home
+            p={p}
+            library={() => navigate('library')}
+            now={() => navigate('playing')}
+          />
+        )}
+        {server && (
+          <div className="browser" hidden={!browsing}>
+            <Catalog
+              p={server}
+              visible={browsing}
+              searching={page === 'search'}
+              now={() => {
+                navigate('playing')
+                setTab(0)
+              }}
+            />
+          </div>
+        )}
+        {playing && !p.tracks.length && (
+          <section className="empty">
+            <Disc3 />
+            <h2>Elige tu primera pista</h2>
+            <p>
+              Reproduce una canción de tu biblioteca o abre un archivo de este
+              dispositivo.
+            </p>
+            <button className="action" onClick={() => navigate('library')}>
+              Ver biblioteca
+            </button>
+          </section>
+        )}
+        {playing && !!p.tracks.length && (
+          <div className="stage">
+            <ArtPanel
+              p={p}
+              key={p.track.remote?.id ?? p.index}
+              palette={override}
+              showAudio={() => setTab(2)}
+              settings={settings}
+              fav={fav}
+              like={() =>
+                server && p.track.remote
+                  ? void setFavorite(server, p.track)
+                  : like(
+                      fav
+                        ? liked.filter((i) => i !== p.index)
+                        : [...liked, p.index],
+                    )
+              }
+            />
+            <aside>
+              <div className="tabs">
+                {tabs.map(([label, Icon], i) => (
+                  <button
+                    key={i}
+                    aria-pressed={tab === i}
+                    onClick={() => setTab(i)}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {tab === 0 ? (
+                <Lyrics key={p.track.remote?.id} p={p} />
+              ) : tab === 1 ? (
+                <TrackList p={p} choose={choose} />
+              ) : (
+                <Signal p={p} />
+              )}
+            </aside>
+          </div>
+        )}
+        {browsing && !hosted && (
+          <section className="subpage">
+            <div className="heading">
+              <h1>Biblioteca</h1>
+              <button className="action" onClick={open}>
+                <FolderOpen />
+                Abrir audio
+              </button>
+            </div>
+            <div className="filters">
+              <label>
+                <Search />
+                <input
+                  type="search"
+                  placeholder="Busca una canción, artista o álbum"
+                  aria-label="Buscar"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+              </label>
+              <Tool
+                label="Solo favoritos"
+                active={onlyFav}
+                onClick={() => filter(!onlyFav)}
+              >
+                <Star />
+              </Tool>
+            </div>
+            <TrackList
+              p={p}
+              choose={choose}
+              onlyFav={onlyFav}
+              liked={liked}
+              query={query}
+            />
+            <p>
+              Cuatro instrumentales de muestra. Puedes añadir un archivo local
+              por sesión y cambiarlo cuando quieras.
+            </p>
+          </section>
+        )}
+      </main>
+      {p.tracks.length > 0 && (
+        <footer>
+          <div className="transport">
+            <Progress p={p} />
+            <div className="controls">
+              <button
+                className="device"
+                aria-label={playing ? 'Información de audio' : 'Ahora suena'}
+                onClick={() => {
+                  navigate('playing')
+                  if (playing) setTab(2)
+                }}
+              >
+                {playing ? <Laptop /> : <Artwork t={p.track} small />}
+                <div>
+                  <strong>{playing ? 'Este equipo' : p.track.title}</strong>
+                  <p>
+                    {playing
+                      ? hosted
+                        ? quality(p.track)
+                        : khz(p.track.buffer!.sampleRate) + ' · Web Audio'
+                      : p.track.artist}
+                  </p>
+                </div>
+              </button>
+              <div className="buttons">
+                <Tool label="Anterior" onClick={() => choose(p.index - 1)}>
+                  <Rewind fill="currentColor" />
+                </Tool>
+                <button
+                  className="play"
+                  aria-label={p.playing ? 'Pausar' : 'Reproducir'}
+                  onClick={toggle}
+                >
+                  {p.playing ? (
+                    <Pause fill="currentColor" />
+                  ) : (
+                    <Play fill="currentColor" />
+                  )}
+                </button>
+                <Tool label="Siguiente" onClick={() => choose(p.index + 1)}>
+                  <FastForward fill="currentColor" />
+                </Tool>
+              </div>
+              <div className="volume">
+                <Tool
+                  label={p.volume ? 'Silenciar' : 'Activar sonido'}
+                  onClick={() => {
+                    if (p.volume) recentVolume.current = p.volume
+                    p.setVolume(p.volume ? 0 : recentVolume.current)
+                  }}
+                >
+                  {p.volume ? <Volume2 /> : <VolumeX />}
+                </Tool>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  style={pc(p.volume)}
+                  value={p.volume}
+                  aria-label="Volumen"
+                  onChange={(e) => p.setVolume(+e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        </footer>
+      )}
+      {p.message && (
+        <button
+          role="alert"
+          className="error"
+          onClick={() => {
+            p.message = ''
+            refresh()
+          }}
+        >
+          {p.message}
+          <X />
+        </button>
+      )}
+      <dialog ref={prefs} aria-label="Ajustes de reproducción">
+        <div className="heading">
+          <h2>Reproducción</h2>
+          <Tool label="Cerrar" onClick={() => prefs.current!.close()}>
+            <X />
+          </Tool>
+        </div>
+        <label>
+          Fundido entre pistas <b>{p.fade ? p.fade + ' s' : 'Desactivado'}</b>
+          <input
+            type="range"
+            min="0"
+            max="12"
+            value={p.fade}
+            style={pc(p.fade / 12)}
+            onChange={(e) => p.restart(() => (p.fade = +e.target.value))}
+          />
+        </label>
+        <label>
+          {hosted ? 'Velocidad' : 'Velocidad y tono'} <b>{p.rate}×</b>
+          <input
+            type="range"
+            min=".5"
+            max="2"
+            step=".1"
+            value={p.rate}
+            style={pc((p.rate - 0.5) / 1.5)}
+            onChange={(e) => p.restart(() => (p.rate = +e.target.value))}
+          />
+        </label>
+        <label>
+          Temporizador
+          <select
+            value={p.stopAfter ? -1 : p.deadline ? 1 : 0}
+            onChange={(e) => p.setTimer(+e.target.value)}
+          >
+            <option value="0">Desactivado</option>
+            {p.deadline > 0 && (
+              <option value="1" disabled>
+                Quedan {time(Math.max(0, (p.deadline - Date.now()) / 1000))}
+              </option>
+            )}
+            <option value="-1">Al terminar esta canción</option>
+            {[15, 30, 60].map((n) => (
+              <option key={n} value={n}>
+                {n} min
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Volumen <b>{Math.round(p.volume * 100)} %</b>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step=".01"
+            value={p.volume}
+            style={pc(p.volume)}
+            onChange={(e) => p.setVolume(+e.target.value)}
+          />
+        </label>
+        <p>
+          {hosted
+            ? 'El fundido depende del navegador y de la conexión. Con 0 s la siguiente pista empieza al finalizar la actual.'
+            : 'Demo instrumental. La letra ilustra la sincronización y no incluye voz.'}
+        </p>
+      </dialog>
+    </div>
+  )
+}
+createRoot(document.getElementById('root')!).render(
+  <AccessGate>
+    <App />
+  </AccessGate>,
+)

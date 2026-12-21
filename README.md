@@ -1,2 +1,58 @@
-# surko
-a new and unique private music player based on rust
+# Surko
+
+Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la API en Rust y el reproductor web en español. Los archivos de música se montan en solo lectura. No necesitas Docker Compose.
+
+[Instalación en Unraid](unraid/LEEME.md) · [Plantilla XML](https://raw.githubusercontent.com/diegoshock/surko/main/unraid/surko.xml) · [Plan del proyecto](PLAN.md)
+
+![Surko Web con la portada y letra de demostración de Donde cae el sol](docs/surko-web.png)
+
+## Surko Web 0.3.0
+
+**Inicio** muestra los álbumes añadidos recientemente. Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
+
+**Ahora suena** adopta los colores de la portada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
+
+## Biblioteca y privacidad
+
+- Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. El servidor crea `clave.txt` y `surko.sqlite3` en la carpeta de datos. Cada instalación comparte la misma biblioteca, listas y favoritos entre sus sesiones. Estas caducan a los siete días o al reiniciar el servidor.
+- El escáner recorre las carpetas al arrancar y al pulsar **Escanear**. Omite los nombres ocultos y los enlaces simbólicos. Compara tamaño y fecha de modificación antes de leer las etiquetas con Lofty. Las rutas conservan los favoritos al actualizar el archivo. Una pista movida o renombrada se considera nueva.
+- La búsqueda ignora tildes y mayúsculas. Pulsa un título de álbum para reducir los resultados. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas.
+- Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
+- La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
+- Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
+- **Música local** permite abrir un archivo del equipo sin enviarlo al NAS. El archivo permanece en la sesión de ese navegador.
+- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra la clave ni el audio. Las cuentas individuales, OpenSubsonic, la transcodificación, las integraciones con servicios externos y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
+
+## Construir desde el código
+
+```bash
+docker build -t surko:0.3.0 .
+```
+
+El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
+
+## Desarrollo y pruebas
+
+Node 22 o posterior, Rust 1.91, Linux, Python 3, FFmpeg, Playwright y Chromium. FFmpeg solo se usa para generar los archivos de prueba. La aplicación lee las rutas de las variables SURKO_MUSIC y SURKO_DATA. Sin configurar, usa /music y /data. Escucha en todas las interfaces del puerto 4690.
+
+```bash
+npm ci
+npm run build
+cargo clippy --locked -- -D warnings
+python3 tests/fixtures.py ./prueba
+SURKO_MUSIC="$PWD/prueba/music" SURKO_DATA="$PWD/prueba/data" cargo run --locked
+```
+
+En una segunda terminal, desde la misma carpeta, ejecuta las pruebas sobre ese entorno desechable. El archivo inválido y el enlace simbólico comprueban el tratamiento de entradas no válidas. El primer escaneo debe indexar siete pistas y registrar una omisión. Para probar persistencia, reinicia el servidor con las mismas rutas y repite la prueba de API con CHECK_PERSISTENCE=1.
+
+```bash
+npm install --no-save --package-lock=false playwright
+export CHROMIUM=/usr/bin/chromium
+export SURKO_FIXTURE="$PWD/prueba"
+export KEY_FILE="$SURKO_FIXTURE/data/clave.txt"
+python3 tests/library.py
+node tests/browser.cjs
+node tests/smoke.cjs
+```
+
+Abre `dist/index.html` directamente desde disco para escuchar las cuatro pistas instrumentales de demostración. La letra de la primera pista ilustra el resaltado y no incluye voz. Los créditos y las licencias de las dependencias visuales se incluyen en el HTML. Las referencias de diseño y la hoja de ruta están en [PLAN.md](PLAN.md).

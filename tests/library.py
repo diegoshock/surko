@@ -1,0 +1,109 @@
+"""Integration tests against the disposable library created by fixtures.py."""
+import http.client
+import json
+import os
+from pathlib import Path
+import time
+from urllib.parse import urlparse
+
+root = Path(os.environ["SURKO_FIXTURE"])
+music = root / "music"
+key = Path(os.environ.get("KEY_FILE", root / "data/clave.txt")).read_text().strip()
+target = urlparse(os.environ.get("SURKO_URL", "http://127.0.0.1:4690"))
+cookie = ""
+assert target.hostname in ("127.0.0.1", "localhost")
+assert (music / "invalid.mp3").read_bytes() == b"not audio"
+
+def request(method, route, expected=200, body=None, headers=None):
+    conn = http.client.HTTPConnection(target.hostname, target.port, timeout=10)
+    h = dict(headers or {})
+    if cookie:
+        h["Cookie"] = cookie
+    if body is not None:
+        h["Content-Type"] = "application/json"
+    conn.request(method, "/api/" + route, json.dumps(body) if body is not None else None, h)
+    resp = conn.getresponse()
+    data = resp.read()
+    conn.close()
+    assert resp.status == expected, (route, resp.status, expected)
+    return resp.headers, data
+
+def get(route):
+    return json.loads(request("GET", route)[1])
+
+def login():
+    global cookie
+    headers, _ = request("POST", "login", 204, {"key":key})
+    assert "HttpOnly" in headers["Set-Cookie"]
+    cookie = headers["Set-Cookie"].split(";")[0]
+
+def scan(trigger=True):
+    if trigger:
+        request("POST","scan",202)
+    for _ in range(200):
+        status = get("status")
+        if not status["busy"]:
+            assert not status["failed"]
+            return status
+        time.sleep(.05)
+    raise AssertionError("Scan timeout")
+
+for path in ["tracks","tracks/1/audio","tracks/1/cover","tracks/1/lyrics","status"]:
+    request("GET",path,401)
+request("POST","scan",401)
+request("POST","login",401,{"key":"wrong"})
+login()
+scan(False)
+assert scan()["updated"] == 0
+page = get("tracks")
+assert (page["total"],page["albums"],page["artists"]) == (7,4,4),page
+assert len(get("tracks?offset=4")["items"]) == 3
+assert get("tracks?q=orbita")["items"][0]["artist"] == "Nilo Ámbar"
+track = get("tracks?q=donde")["items"][0]
+assert track["bits"]==24 and track["hz"]==44100
+endpoint = "tracks/" + str(track["id"])
+if os.environ.get("CHECK_PERSISTENCE"):
+    assert track["favorite"]
+request("PUT",endpoint+"/favorite",204,True)
+assert get("tracks?favorites=true&q=donde")["total"] == 1
+assert b"tarde" in request("GET",endpoint+"/lyrics")[1]
+file = music / "Vera Norte/A contraluz/01.flac"
+original = file.read_bytes()
+size = len(original)
+url = endpoint+"/audio"
+assert request("GET",url)[1]==original
+assert int(request("HEAD",url)[0]["Content-Length"])==size
+for span,start,end in [("0-127",0,127), ("128-",128,size-1),("-30",size-30,size-1),("10-9999999",10,size-1)]:
+    h,data = request("GET",url,206,headers={"Range":"bytes="+span})
+    assert h["Content-Range"]==f"bytes {start}-{end}/{size}"
+    assert data==original[start:end+1]
+for span in ["9999999-", "5-0", "invalid", "0-3,7-9"]:
+    assert request("GET",url,416,headers={"Range":"bytes="+span})[0]["Content-Range"]==f"bytes */{size}"
+request("GET","tracks/999999/audio",404)
+cover = file.with_name("cover.png")
+if cover.exists():
+    assert request("GET",endpoint+"/cover")[1]==cover.read_bytes()
+else:
+    request("GET",endpoint+"/cover",204)
+# Make changes only to a new fixture in this disposable test directory.
+extra = music / "temporary.flac"
+with extra.open("xb") as writer:
+    writer.write(original)
+extra.chmod(0o644)
+try:
+    assert scan()["updated"] == 1
+    assert get("tracks")["total"] == 8
+    extra_id = max(t["id"] for t in get("tracks")["items"])
+    extra.touch()
+    assert scan()["updated"] == 1
+    extra.unlink()
+    extra.symlink_to(file)
+    request("GET",f"tracks/{extra_id}/audio",404)
+    scan()
+    assert get("tracks")["total"] == 7
+    assert get("tracks?q=donde")["items"][0]["favorite"]
+finally:
+    extra.unlink(missing_ok=True)
+request("POST","logout",204)
+request("GET",url,401)
+print("OK — acceso, campos, favoritos, búsqueda, rangos, cambios, enlaces y cierre de sesión")

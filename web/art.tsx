@@ -1,0 +1,145 @@
+import { memo, useId } from 'react'
+import { themes } from './music'
+
+export function Mark() {
+  return (
+    <svg
+      viewBox="0 0 42 42"
+      width="38"
+      height="38"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 28v-6a18 18 0 0 1 36 0v6" />
+      <path d="M8 21v13M34 21v13M14 24v6M19 15v23M24 19v15M29 24v6" />
+    </svg>
+  )
+}
+
+// Seeded ridgelines, ink grain and reflections. Each piece is drawn locally.
+export const Cover = memo(function Cover({
+  art,
+  small = false,
+}: {
+  art: number
+  small?: boolean
+}) {
+  const id = useId().replaceAll(':', '')
+  const [, sky, glow, haze, ink] = themes[art]
+  let seed = 32 + art
+  const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const sun = [352, 228, 318, 405][art]
+  function ridge(y: number, amp: number, phase: number, tilt: number) {
+    let d = 'M-3 410',
+      roughness = 0
+    for (let x = -3; x <= 604; x += 2) {
+      roughness = 0.85 * roughness + (rand() - 0.5) * 7
+      const h =
+        y +
+        tilt * (x - 300) +
+        amp *
+          (Math.sin(x * 0.012 + phase) +
+            0.35 * Math.sin(x * 0.041 + phase) +
+            0.14 * Math.cos(x * 0.086)) +
+        roughness
+      d += 'L' + x + ' ' + h.toFixed(1)
+    }
+    return d + 'V410Z'
+  }
+  const contours = [
+    ridge(305, 19, 4, -0.02),
+    ridge(322, 11, 3, 0.16),
+    ridge(348, 19, 1, -0.22),
+    ridge(337, 11, 5, 0.32),
+  ]
+  return (
+    <svg viewBox="0 0 600 600" aria-hidden="true" className="art">
+      <defs>
+        <linearGradient id={id + 'sky'} x2="0" y2="1">
+          <stop stopColor={haze} />
+          <stop offset=".36" stopColor={sky} />
+          <stop offset=".88" stopColor={glow} />
+          <stop offset="1" stopColor={sky} />
+        </linearGradient>
+        <linearGradient id={id + 'lake'} x2="0" y2="1">
+          <stop stopColor={sky} />
+          <stop offset="1" stopColor={ink} />
+        </linearGradient>
+        <filter id={id + 'dust'}>
+          <feTurbulence
+            type="fractalNoise"
+            baseFrequency=".62"
+            numOctaves="3"
+            stitchTiles="stitch"
+          />
+        </filter>
+      </defs>
+      <rect width="600" height="418" fill={'url(#' + id + 'sky)'} />
+      <circle cx={sun} cy={240} r={art === 2 ? 123 : 93} fill="#fff1bf" />
+      {art === 2 && <circle cx={sun - 40} cy="219" r="94" fill={haze} />}
+      {Array.from({ length: 40 }, (_, i) => (
+        <ellipse
+          key={i}
+          cx={rand() * 660}
+          cy={165 + rand() * 166}
+          rx={rand() * 135}
+          ry={rand() * 1.8}
+          opacity={rand() * 0.25}
+          fill={glow}
+        />
+      ))}
+      {contours.map((d, i) => (
+        <path
+          key={i}
+          d={d}
+          fill={i < 2 ? haze : ink}
+          opacity={[0.46, 0.72, 0.78, 1][i]}
+        />
+      ))}
+      <rect y="409" width="600" height="192" fill={'url(#' + id + 'lake)'} />
+      {Array.from({ length: small ? 45 : 640 }, (_, i) => {
+        const y = rand() * 190,
+          x = i % 3 ? rand() * 600 : sun + (rand() - 0.5) * (22 + y * 0.82)
+        return (
+          <ellipse
+            key={i}
+            cx={x}
+            cy={410 + y}
+            rx={rand() * 30}
+            ry={0.25 + rand() * 0.95}
+            fill={Math.abs(x - sun) < 26 + y * 0.29 ? glow : ink}
+            opacity={rand() * 0.84}
+          />
+        )
+      })}
+      <path
+        fill={ink}
+        d="M0 404L208 410L98 425L171 427L55 446L78 462L0 491ZM600 397L435 409L499 418L458 423L600 461Z"
+      />
+      <path
+        fill={ink}
+        d="M0 495L57 500L98 515L135 512L140 520L189 521L224 540L280 545L355 566L475 553L517 531L600 503V600H0Z"
+      />
+      <g transform="translate(212 530)" fill={ink}>
+        <circle cy="-52" r="5.7" />
+        <path d="M-4-47Q-10-45-11-25L-8-21L-6-31L-7-17L-5-17L-6 7H-2L1-17L5 8H9L7-22L9-21L10-28L7-44L4-47Z" />
+      </g>
+      <g fill="none" stroke={ink} strokeWidth="2">
+        <path d="M124 207q8 1 12 6q4-8 14-10M165 190q6 1 9 5q4-6 10-7M157 223q5 0 8 4q3-4 10-5" />
+      </g>
+      {!small && (
+        <rect
+          width="600"
+          height="600"
+          filter={'url(#' + id + 'dust)'}
+          opacity=".34"
+          style={{ mixBlendMode: 'overlay' }}
+        />
+      )}
+    </svg>
+  )
+})

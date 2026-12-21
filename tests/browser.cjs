@@ -1,0 +1,128 @@
+const assert = require('node:assert/strict')
+const { chromium } = require('playwright')
+const { readFileSync } = require('node:fs')
+const url = process.env.SURKO_URL || 'http://127.0.0.1:4690'
+const key = readFileSync(process.env.KEY_FILE, 'utf8').trim()
+async function run(browser) {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 860 } })
+  const errors = []
+  page.on('pageerror', (e) => {
+    console.error(e)
+    errors.push(e.message)
+  })
+  page.setDefaultTimeout(7000)
+  const btn = (name) => page.getByRole('button', { name, exact: true })
+  const screenshot = async (name) => {
+    if (process.env.SCREEN_DIR) {
+      await page.waitForTimeout(350)
+      await page.screenshot({
+        path: process.env.SCREEN_DIR + '/' + name + '.png',
+        fullPage: true,
+      })
+    }
+  }
+  await page.goto(url)
+  await btn('Entrar').waitFor()
+  await screenshot('acceso')
+  await page.getByLabel('Clave de acceso').fill(key)
+  await btn('Entrar').click()
+  await btn('Biblioteca').click()
+  const rows = page.locator('.track-row .song')
+  await rows.first().waitFor()
+  assert.equal(await rows.count(), 7)
+  await screenshot('biblioteca')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await screenshot('biblioteca-movil')
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 390)
+  await page.getByRole('searchbox').fill('rio de luz')
+  await page.waitForFunction(
+    () => document.querySelectorAll('.track-row .song').length === 1,
+  )
+  assert.match(await rows.first().textContent(), /Río de luz/)
+  await page.getByRole('searchbox').fill('')
+  await rows.nth(6).waitFor()
+  await page
+    .locator('.album')
+    .filter({ hasText: 'A contraluz' })
+    .first()
+    .click()
+  await page.waitForFunction(
+    () => document.querySelectorAll('.track-row .song').length === 4,
+  )
+  const heart = page
+    .locator('.track-row')
+    .filter({ hasText: 'Donde cae el sol' })
+    .locator('.tool')
+  if ((await heart.getAttribute('aria-pressed')) === 'false')
+    await heart.click()
+  await btn('Quitar de favoritos Donde cae el sol').waitFor()
+  await page.reload()
+  await btn('Biblioteca').click()
+  await btn('Quitar de favoritos Donde cae el sol').waitFor()
+  await btn('Solo favoritos').click()
+  await page.waitForFunction(
+    () => document.querySelectorAll('.track-row .song').length === 1,
+  )
+  await btn('Solo favoritos').click()
+  await rows.nth(6).waitFor()
+  await rows.filter({ hasText: 'Donde cae el sol' }).click()
+  await page.waitForFunction(
+    () => Number(document.querySelector('.wave input')?.value) > 0.2,
+  )
+  await page.getByText('LRC local').waitFor()
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await page.waitForTimeout(650)
+  await page.getByRole('button', { name: 'Se disuelve la ciudad' }).click()
+  await page.waitForFunction(
+    () => Number(document.querySelector('.wave input').value) >= 4,
+  )
+  await screenshot('escucha')
+  await btn('Audio').click()
+  await page
+    .locator('.signal')
+    .getByText(/FLAC · 24 bits/)
+    .waitFor()
+  await screenshot('senal')
+  await btn('Pausar').click()
+  await btn('Siguiente').click()
+  await page.getByRole('heading', { name: 'Las horas' }).waitFor()
+  await page.waitForFunction(
+    () => Number(document.querySelector('.wave input').value) > 0.3,
+  )
+  await btn('Biblioteca').click()
+  await rows.filter({ hasText: 'Mar de fondo' }).click()
+  await page.getByText('Palabra a palabra').waitFor()
+  await page.waitForFunction(
+    () => document.querySelectorAll('.lit .sung').length === 2,
+  )
+  // Jump past the start of the 4-second overlap, then observe the transition.
+  await page.locator('.wave input').evaluate((slider) => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    ).set.call(slider, 13)
+    slider.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await page.getByRole('heading', { name: 'Raíces' }).waitFor()
+  assert.ok(Number(await page.locator('.wave input').inputValue()) > 1)
+  await btn('Perfil').click()
+  await btn('Cerrar sesión').click()
+  await btn('Entrar').waitFor()
+  assert.deepEqual(errors, [])
+  console.log(
+    'OK — sesión, biblioteca, búsqueda, álbum, favorito, FLAC, LRC, salto, MP3 y cierre de sesión',
+  )
+}
+chromium
+  .launch({ executablePath: process.env.CHROMIUM })
+  .then(async (browser) => {
+    try {
+      await run(browser)
+    } finally {
+      await browser.close()
+    }
+  })
+  .catch((err) => {
+    console.error(err)
+    process.exitCode = 1
+  })

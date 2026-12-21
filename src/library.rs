@@ -1,0 +1,507 @@
+use anyhow::{Context, Result, ensure};
+use lofty::{file::TaggedFile, picture::PictureType, prelude::*};
+use rusqlite::{Connection, OptionalExtension, params};
+use rustix::fs::{Mode, OFlags, openat};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    path::{Component, Path, PathBuf},
+    sync::{Arc, Mutex},
+    time::{Duration, UNIX_EPOCH},
+};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+use walkdir::WalkDir;
+
+#[derive(Clone)]
+pub struct Library {
+    music: PathBuf,
+    db: PathBuf,
+    pub status: Arc<Mutex<Status>>,
+}
+
+#[derive(Serialize, Default, Clone)]
+pub struct Status {
+    pub busy: bool,
+    visited: u64,
+    updated: u64,
+    skipped: u64,
+    pub failed: bool,
+    pub revision: u64,
+}
+
+#[derive(Serialize)]
+pub struct Track {
+    id: i64,
+    title: String,
+    artist: String,
+    album: String,
+    album_artist: String,
+    number: u32,
+    length: f64,
+    format: String,
+    hz: Option<u32>,
+    bits: Option<u8>,
+    bitrate: Option<u32>,
+    favorite: bool,
+}
+#[derive(Serialize)]
+pub struct Page {
+    items: Vec<Track>,
+    total: u64,
+    songs: u64,
+    albums: u64,
+    artists: u64,
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum View {
+    #[default]
+    Tracks,
+    Albums,
+    Artists,
+    Recent,
+}
+
+#[derive(Serialize)]
+pub struct Playlist {
+    name: String,
+    count: u64,
+    contains: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Filter {
+    q: String,
+    favorites: bool,
+    offset: u32,
+    album: Option<String>,
+    album_artist: Option<String>,
+    artist: Option<String>,
+    playlist: Option<String>,
+    view: View,
+}
+
+fn normalize(text: &str) -> String {
+    text.to_lowercase()
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .collect()
+}
+fn extension(path: &Path) -> String {
+    path.extension()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase()
+}
+pub fn mime(path: &Path) -> Option<&'static str> {
+    Some(match extension(path).as_str() {
+        "flac" => "audio/flac",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "m4a" | "mp4" => "audio/mp4",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "aac" => "audio/aac",
+        "aif" | "aiff" => "audio/aiff",
+        _ => return None,
+    })
+}
+
+impl Library {
+    pub fn new(music: PathBuf, data: &Path) -> Result<Self> {
+        ensure!(music.is_dir(), "No se encuentra /music");
+        let lib = Self {
+            music,
+            db: data.join("surko.sqlite3"),
+            status: Default::default(),
+        };
+        lib.connect()?.execute_batch("
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS tracks (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE NOT NULL,
+              size INTEGER NOT NULL, modified INTEGER NOT NULL,
+              title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL, album_artist TEXT NOT NULL,
+              disc INTEGER, number INTEGER, duration REAL, format TEXT, hz INTEGER, bits INTEGER,
+              bitrate INTEGER, search TEXT, embedded INTEGER,
+              favorite INTEGER NOT NULL DEFAULT 0, available INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS playlist_tracks (
+                position INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL, track_id INTEGER NOT NULL REFERENCES tracks(id),
+                UNIQUE(name,track_id)
+            );
+            CREATE INDEX IF NOT EXISTS play_order ON tracks(available,album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path);
+        ")?;
+        Ok(lib)
+    }
+    fn connect(&self) -> Result<Connection> {
+        let db = Connection::open(&self.db)?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA temp_store=MEMORY; PRAGMA synchronous=NORMAL;")?;
+        Ok(db)
+    }
+
+    // Open each component relative to its parent descriptor. A link substituted
+    // after the scan must never redirect a request outside the mounted library.
+    fn open(&self, path: &Path) -> Result<File> {
+        let mut file = File::open(&self.music)?;
+        for part in path.components() {
+            let Component::Normal(name) = part else {
+                anyhow::bail!("Ruta no válida")
+            };
+            let fd = openat(
+                &file,
+                name,
+                OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+                Mode::empty(),
+            )?;
+            file = File::from(fd);
+        }
+        ensure!(file.metadata()?.is_file(), "Se requiere un archivo normal");
+        Ok(file)
+    }
+
+    pub fn start_scan(&self) -> bool {
+        let mut status = self.status.lock().unwrap();
+        if status.busy {
+            return false;
+        }
+        *status = Status {
+            busy: true,
+            revision: status.revision,
+            ..Default::default()
+        };
+        let lib = self.clone();
+        tokio::spawn(async move {
+            let worker = lib.clone();
+            let result = tokio::task::spawn_blocking(move || worker.scan()).await;
+            let mut s = lib.status.lock().unwrap();
+            s.busy = false;
+            s.revision += 1;
+            if !matches!(result, Ok(Ok(()))) {
+                s.failed = true;
+                eprintln!("Escaneo interrumpido: {result:?}");
+            }
+            eprintln!(
+                "Biblioteca: {} revisados, {} actualizados, {} omitidos",
+                s.visited, s.updated, s.skipped
+            );
+        });
+        true
+    }
+
+    fn scan(&self) -> Result<()> {
+        let db = self.connect()?;
+        db.execute_batch("CREATE TEMP TABLE seen(path TEXT PRIMARY KEY);")?;
+        let mut complete = true;
+        let entries = WalkDir::new(&self.music)
+            .follow_links(false)
+            .into_iter()
+            .filter_entry(|e| e.depth() == 0 || !e.file_name().to_string_lossy().starts_with('.'));
+        for item in entries {
+            let entry = match item {
+                Ok(e) => e,
+                Err(err) => {
+                    eprintln!("Carpeta inaccesible: {err}");
+                    complete = false;
+                    self.status.lock().unwrap().skipped += 1;
+                    continue;
+                }
+            };
+            if !entry.file_type().is_file() || mime(entry.path()).is_none() {
+                continue;
+            }
+            let path = entry.path().strip_prefix(&self.music)?;
+            let Some(name) = path.to_str() else {
+                self.status.lock().unwrap().skipped += 1;
+                continue;
+            };
+            db.prepare_cached("INSERT OR IGNORE INTO seen VALUES(?)")?
+                .execute([name])?;
+            let result = self.index(&db, path, name);
+            let mut s = self.status.lock().unwrap();
+            s.visited += 1;
+            match result {
+                Ok(changed) => s.updated += u64::from(changed),
+                Err(err) if err.is::<rusqlite::Error>() => return Err(err),
+                Err(err) => {
+                    if s.skipped < 10 {
+                        eprintln!("Archivo omitido {name:?}: {err}")
+                    }
+                    s.skipped += 1;
+                    drop(s);
+                    db.execute("UPDATE tracks SET available=0 WHERE path=?", [name])?;
+                }
+            }
+        }
+        // A failed traversal must not unlist entire directories. Keep favorites
+        // as tombstones when media is offline, keyed by relative path.
+        if complete {
+            db.execute("UPDATE tracks SET available=0 WHERE available=1 AND path NOT IN (SELECT path FROM seen)",[])?;
+            db.execute("DELETE FROM tracks WHERE available=0 AND favorite=0", [])?;
+        } else {
+            self.status.lock().unwrap().failed = true;
+        }
+        Ok(())
+    }
+
+    fn index(&self, db: &Connection, path: &Path, name: &str) -> Result<bool> {
+        let stat = fs::symlink_metadata(self.music.join(path))?;
+        ensure!(stat.is_file(), "Archivo no disponible");
+        let size = stat.len() as i64;
+        let stamp = stat
+            .modified()?
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as i64;
+        if db
+            .prepare_cached(
+                "SELECT 1 FROM tracks WHERE path=? AND size=? AND modified=? AND available=1",
+            )?
+            .exists(params![name, size, stamp])?
+        {
+            return Ok(false);
+        }
+        let mut file = self.open(path)?;
+        let audio = lofty::read_from(&mut file)?;
+        let properties = audio.properties();
+        let seconds = properties.duration().as_secs_f64();
+        ensure!(seconds > 0., "Duración desconocida");
+        let tag = audio.primary_tag().or_else(|| audio.first_tag());
+        let title = tag
+            .and_then(|t| t.title())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy());
+        let folder = path
+            .parent()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str());
+        let album = tag
+            .and_then(|t| t.album())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| folder.unwrap_or("Sin álbum").into());
+        let artist = tag
+            .and_then(|t| t.artist())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Artista desconocido".into());
+        let album_artist = tag
+            .and_then(|t| t.get_string(&ItemKey::AlbumArtist))
+            .unwrap_or(&artist);
+        let search = normalize(&format!("{title} {artist} {album} {album_artist}"));
+        let embedded = picture(&audio).is_some();
+        db.prepare_cached("
+            INSERT INTO tracks (path,size,modified,title,artist,album,album_artist,disc,number,duration,format,hz,bits,bitrate,search,embedded)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(path) DO UPDATE SET
+              size=excluded.size, modified=excluded.modified, title=excluded.title, artist=excluded.artist,
+              album=excluded.album, album_artist=excluded.album_artist, disc=excluded.disc, number=excluded.number,
+              duration=excluded.duration, format=excluded.format, hz=excluded.hz, bits=excluded.bits,
+              bitrate=excluded.bitrate, search=excluded.search, embedded=excluded.embedded, available=1")?
+          .execute(params![name,size,stamp,title.as_ref(),artist.as_ref(),album.as_ref(),album_artist,
+             tag.and_then(|t|t.disk()).unwrap_or(1),tag.and_then(|t|t.track()).unwrap_or(0),
+             seconds,extension(path).to_uppercase(),properties.sample_rate(),properties.bit_depth(),
+             properties.audio_bitrate().or(properties.overall_bitrate()),search,embedded])?;
+        Ok(true)
+    }
+
+    pub fn page(&self, f: Filter) -> Result<Page> {
+        let mut db = self.connect()?;
+        let tx = db.transaction()?;
+        let criteria = " FROM tracks WHERE available=1 AND instr(search,?1)>0 AND favorite>=?2
+               AND (?3 IS NULL OR album=?3) AND (?4 IS NULL OR album_artist=?4)
+               AND (?5 IS NULL OR artist=?5)
+               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE name=?6))";
+        let q = normalize(f.q.trim());
+        let (songs,albums,artists)=tx.query_row(&format!(
+            "SELECT count(*),count(DISTINCT album_artist||char(0)||album),count(DISTINCT artist){criteria}"),
+            params![q,f.favorites,f.album,f.album_artist,f.artist,f.playlist], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
+        // Group the entire selection before paginating. Only these constant SQL
+        // fragments vary between views. All user input is bound below.
+        let (total, selection) = match f.view {
+            View::Artists => (artists, "GROUP BY artist ORDER BY artist COLLATE NOCASE"),
+            View::Albums => (
+                albums,
+                "GROUP BY album_artist,album ORDER BY album COLLATE NOCASE,album_artist COLLATE NOCASE",
+            ),
+            View::Recent => (albums, "GROUP BY album_artist,album ORDER BY max(id) DESC"),
+            View::Tracks if f.playlist.is_some() => (
+                songs,
+                "ORDER BY (SELECT position FROM playlist_tracks WHERE name=?6 AND track_id=tracks.id)",
+            ),
+            View::Tracks => (
+                songs,
+                "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
+            ),
+        };
+        let columns =
+            "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,favorite";
+        // SQLite takes bare columns from the row containing the single min/max.
+        let representative = match f.view {
+            View::Tracks => "",
+            View::Recent => ",max(id)",
+            _ => ",min(id)",
+        };
+        let mut stmt = tx.prepare(&format!(
+            "SELECT {columns}{representative}{criteria} {selection} LIMIT 60 OFFSET ?7"
+        ))?;
+        let items = stmt
+            .query_map(
+                params![
+                    q,
+                    f.favorites,
+                    f.album,
+                    f.album_artist,
+                    f.artist,
+                    f.playlist,
+                    f.offset
+                ],
+                |r| {
+                    Ok(Track {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        artist: r.get(2)?,
+                        album: r.get(3)?,
+                        album_artist: r.get(4)?,
+                        number: r.get(5)?,
+                        length: r.get(6)?,
+                        format: r.get(7)?,
+                        hz: r.get(8)?,
+                        bits: r.get(9)?,
+                        bitrate: r.get(10)?,
+                        favorite: r.get(11)?,
+                    })
+                },
+            )?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Page {
+            items,
+            total,
+            songs,
+            albums,
+            artists,
+        })
+    }
+    pub fn playlists(&self, track_id: i64) -> Result<Vec<Playlist>> {
+        let db = self.connect()?;
+        let mut stmt = db.prepare(
+            "SELECT name,count(*),max(track_id=?1)
+            FROM playlist_tracks JOIN tracks ON tracks.id=track_id
+            WHERE available=1 GROUP BY name ORDER BY name COLLATE NOCASE",
+        )?;
+        let rows = stmt.query_map([track_id], |row| {
+            Ok(Playlist {
+                name: row.get(0)?,
+                count: row.get(1)?,
+                contains: row.get(2)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn membership(&self, track_id: i64, name: &str, add: bool) -> Result<()> {
+        let db = self.connect()?;
+        if add {
+            db.execute(
+                "INSERT OR IGNORE INTO playlist_tracks(name,track_id)
+                SELECT ?1,id FROM tracks WHERE id=?2 AND available=1",
+                params![name, track_id],
+            )?;
+        } else {
+            db.execute(
+                "DELETE FROM playlist_tracks WHERE name=?1 AND track_id=?2",
+                params![name, track_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn favorite(&self, id: i64, enabled: bool) -> Result<bool> {
+        Ok(self.connect()?.execute(
+            "UPDATE tracks SET favorite=? WHERE id=? AND available=1",
+            params![enabled, id],
+        )? == 1)
+    }
+    fn lookup(&self, id: i64) -> Result<(PathBuf, bool)> {
+        self.connect()?
+            .query_row(
+                "SELECT path,embedded FROM tracks WHERE id=? AND available=1",
+                [id],
+                |row| Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?)),
+            )
+            .optional()?
+            .context("Pista no disponible")
+    }
+    pub fn stream(&self, id: i64) -> Result<(File, &'static str)> {
+        let (path, _) = self.lookup(id)?;
+        Ok((
+            self.open(&path)?,
+            mime(&path).context("Formato no admitido")?,
+        ))
+    }
+    pub fn lyrics(&self, id: i64) -> Result<String> {
+        let (path, _) = self.lookup(id)?;
+        for ext in ["elrc", "ELRC", "lrc", "LRC"] {
+            if let Ok(f) = self.open(&path.with_extension(ext)) {
+                ensure!(f.metadata()?.len() <= 256 * 1024, "LRC demasiado grande");
+                return Ok(std::io::read_to_string(f)?);
+            }
+        }
+        Ok(String::new())
+    }
+    pub fn cover(&self, id: i64) -> Result<Option<(&'static str, Vec<u8>)>> {
+        let (path, embedded) = self.lookup(id)?;
+        for name in [
+            "cover.jpg",
+            "folder.jpg",
+            "cover.png",
+            "folder.png",
+            "Cover.jpg",
+            "Folder.jpg",
+            "cover.jpeg",
+            "cover.webp",
+        ] {
+            if let Ok(f) = self.open(&path.with_file_name(name)) {
+                use std::io::Read;
+                let mut bytes = Vec::new();
+                f.take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+                if let Some(kind) = image_type(&bytes) {
+                    return Ok(Some((kind, bytes)));
+                }
+            }
+        }
+        if embedded {
+            let audio = lofty::read_from(&mut self.open(&path)?)?;
+            if let Some(data) = picture(&audio)
+                && let Some(kind) = image_type(data)
+            {
+                return Ok(Some((kind, data.to_vec())));
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn picture(audio: &TaggedFile) -> Option<&[u8]> {
+    audio
+        .tags()
+        .iter()
+        .find_map(|tag| {
+            tag.get_picture_type(PictureType::CoverFront)
+                .or_else(|| tag.pictures().first())
+        })
+        .map(|p| p.data())
+}
+fn image_type(data: &[u8]) -> Option<&'static str> {
+    if data.len() > 8 * 1024 * 1024 {
+        return None;
+    }
+    if data.starts_with(b"\xff\xd8\xff") {
+        Some("image/jpeg")
+    } else if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else {
+        None
+    }
+}

@@ -1,0 +1,225 @@
+mod access;
+mod library;
+use access::Access;
+use anyhow::{Context, ensure};
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    http::{HeaderMap, StatusCode, header},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
+    routing::{get, post, put},
+};
+use library::{Filter, Library, Page, Status};
+use std::{env, fs, path::PathBuf, sync::Arc, time::Duration};
+use tokio::{
+    io::{AsyncReadExt, AsyncSeekExt},
+    net::TcpListener,
+};
+use tokio_util::io::ReaderStream;
+
+#[derive(Clone)]
+struct App {
+    library: Library,
+    access: Arc<Access>,
+}
+
+type HttpResult<T> = Result<T, StatusCode>;
+async fn blocking<T: Send + 'static>(
+    task: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
+) -> HttpResult<T> {
+    tokio::task::spawn_blocking(task)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .map_err(|err| {
+            if err.is::<rusqlite::Error>() {
+                eprintln!("Error de catálogo: {err}");
+                StatusCode::INTERNAL_SERVER_ERROR
+            } else {
+                StatusCode::NOT_FOUND
+            }
+        })
+}
+async fn tracks(State(app): State<App>, Query(filter): Query<Filter>) -> HttpResult<Json<Page>> {
+    blocking(move || app.library.page(filter)).await.map(Json)
+}
+async fn status(State(app): State<App>) -> Json<Status> {
+    Json(app.library.status.lock().unwrap().clone())
+}
+async fn scan(State(app): State<App>) -> StatusCode {
+    if app.library.start_scan() {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::CONFLICT
+    }
+}
+#[derive(serde::Deserialize)]
+struct Membership {
+    name: String,
+    add: bool,
+}
+async fn playlists(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+) -> HttpResult<Json<Vec<library::Playlist>>> {
+    blocking(move || app.library.playlists(id)).await.map(Json)
+}
+async fn membership(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    Json(input): Json<Membership>,
+) -> HttpResult<StatusCode> {
+    let name = input.name.trim();
+    if id <= 0 || name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    blocking(move || app.library.membership(id, input.name.trim(), input.add)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+async fn favorite(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    Json(enabled): Json<bool>,
+) -> HttpResult<StatusCode> {
+    if blocking(move || app.library.favorite(id, enabled)).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(StatusCode::NOT_FOUND)
+    }
+}
+async fn lyrics(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<String> {
+    blocking(move || app.library.lyrics(id)).await
+}
+async fn cover(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Response> {
+    match blocking(move || app.library.cover(id)).await? {
+        Some((mime, data)) => Ok(([(header::CONTENT_TYPE, mime)], data).into_response()),
+        None => Ok(StatusCode::NO_CONTENT.into_response()),
+    }
+}
+
+async fn audio(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+) -> HttpResult<Response> {
+    let (file, mime) = blocking(move || app.library.stream(id)).await?;
+    let mut file = tokio::fs::File::from_std(file);
+    let size = file
+        .metadata()
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)?
+        .len();
+    if size == 0 {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    let mut response = Response::builder()
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::ACCEPT_RANGES, "bytes");
+    let mut length = size;
+    if let Some(raw) = headers.get(header::RANGE) {
+        let range = raw
+            .to_str()
+            .ok()
+            .and_then(|s| http_range_header::parse_range_header(s).ok())
+            .and_then(|parsed| parsed.validate(size).ok());
+        let Some([span]) = range.as_deref() else {
+            return Ok((
+                StatusCode::RANGE_NOT_SATISFIABLE,
+                [(header::CONTENT_RANGE, format!("bytes */{size}"))],
+            )
+                .into_response());
+        };
+        let (start, end) = (*span.start(), *span.end());
+        file.seek(std::io::SeekFrom::Start(start))
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        length = end - start + 1;
+        response = response
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{size}"));
+    }
+    response
+        .header(header::CONTENT_LENGTH, length)
+        .body(Body::from_stream(ReaderStream::with_capacity(
+            file.take(length),
+            65536,
+        )))
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+async fn privacy(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    let h = response.headers_mut();
+    h.insert(header::CACHE_CONTROL, "private, no-store".parse().unwrap());
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, "nosniff".parse().unwrap());
+    h.insert(header::X_FRAME_OPTIONS, "DENY".parse().unwrap());
+    response
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let music = PathBuf::from(env::var_os("SURKO_MUSIC").unwrap_or_else(|| "/music".into()));
+    let data = PathBuf::from(env::var_os("SURKO_DATA").unwrap_or_else(|| "/data".into()));
+    let music = music
+        .canonicalize()
+        .context("Comprueba el volumen /music")?;
+    ensure!(
+        !data.starts_with(&music),
+        "/data debe estar fuera de /music"
+    );
+    fs::create_dir_all(&data)?;
+    let data = data.canonicalize()?;
+    ensure!(
+        !data.starts_with(&music) && !music.starts_with(&data),
+        "Usa carpetas independientes para música y datos"
+    );
+    let access = Arc::new(
+        Access::load(&data)
+            .context("Comprueba que /data permite escribir al usuario del contenedor")?,
+    );
+    let library = Library::new(music, &data)?;
+    let app = App {
+        library: library.clone(),
+        access,
+    };
+    let protected = Router::new()
+        .route("/status", get(status))
+        .route("/scan", post(scan))
+        .route("/tracks", get(tracks))
+        .route("/tracks/{id}/playlists", get(playlists).put(membership))
+        .route("/tracks/{id}/favorite", put(favorite))
+        .route("/tracks/{id}/audio", get(audio))
+        .route("/tracks/{id}/lyrics", get(lyrics))
+        .route("/tracks/{id}/cover", get(cover))
+        .route("/logout", post(access::logout))
+        .route_layer(middleware::from_fn_with_state(
+            app.clone(),
+            access::require_session,
+        ));
+    let routes = Router::new()
+        .nest("/api", protected)
+        .route("/api/login", post(access::login))
+        .route("/", get(async || Html(include_str!("../dist/index.html"))))
+        .route("/healthz", get(async || "ok"))
+        .layer(DefaultBodyLimit::max(4096))
+        .layer(middleware::from_fn(privacy))
+        .with_state(app);
+    let minutes = env::var("SURKO_SCAN_MINUTES")
+        .unwrap_or_else(|_| "0".into())
+        .parse::<u32>()?;
+    let listener = TcpListener::bind("0.0.0.0:4690").await?;
+    library.start_scan();
+    if minutes > 0 {
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(u64::from(minutes) * 60)).await;
+                library.start_scan();
+            }
+        });
+    }
+    eprintln!("Surko {} en el puerto 4690", env!("CARGO_PKG_VERSION"));
+    axum::serve(listener, routes).await?;
+    Ok(())
+}

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+target/
+
+prueba/
+*.sqlite3*
+clave.txt
+/data/
+/music/
+.env
+.env.*
+*.tar.gz
+*.zip

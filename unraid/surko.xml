@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>surko</Name>
+  <Repository>ghcr.io/diegoshock/surko:latest</Repository>
+  <Registry>https://github.com/users/diegoshock/packages/container/package/surko</Registry>
+  <Project>https://github.com/diegoshock/surko</Project>
+  <Support>https://github.com/diegoshock/surko/issues</Support>
+  <Icon>https://raw.githubusercontent.com/diegoshock/surko/main/docs/icon.png</Icon>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Overview>Biblioteca musical personal. Reproduce tu música con portadas, letras sincronizadas, favoritos y listas. El servidor genera una clave en /data/clave.txt. Solo para una red local de confianza.</Overview>
+  <Category>MediaApp:Music</Category>
+  <WebUI>http://[IP]:[PORT:4690]/</WebUI>
+  <ExtraParams>--read-only --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>
+  <Config Name="Interfaz web" Target="4690" Default="4690" Mode="tcp" Type="Port" Display="always" Required="true" Mask="false">4690</Config>
+  <Config Name="Música" Target="/music" Default="/mnt/user/music" Mode="ro" Type="Path" Display="always" Required="true" Mask="false" Description="Carpeta de música accesible en solo lectura por UID 99 y GID 100.">/mnt/user/music</Config>
+  <Config Name="Catálogo y clave" Target="/data" Default="/mnt/user/appdata/surko" Mode="rw" Type="Path" Display="always" Required="true" Mask="false" Description="Directorio independiente para Surko con escritura para UID 99 y GID 100.">/mnt/user/appdata/surko</Config>
+  <Config Name="Escaneo periódico en minutos" Target="SURKO_SCAN_MINUTES" Default="0" Type="Variable" Display="advanced" Required="false" Mask="false" Description="0 desactiva el escaneo periódico. Se escanea al iniciar y con el botón Escanear.">0</Config>
+</Container>
