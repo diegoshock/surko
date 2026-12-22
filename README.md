@@ -8,11 +8,17 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.8.1
+## Surko Web 0.9.0
 
 Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en monitores ultrapanorámicos. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
-**Inicio** muestra los álbumes añadidos recientemente. Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
+**Inicio** muestra **Las más reproducidas**, **Reproducidas recientemente** y los álbumes **Recién añadidos**. Las dos primeras secciones incluyen hasta seis canciones distintas por cuenta. Pulsa una canción para reproducirla desde esa selección.
+
+**Tu experiencia musica** muestra los minutos escuchados en la web, el total de reproducciones y la canción, el artista y el álbum con más reproducciones. En pantallas pequeñas el botón se llama **Experiencia**. Se suman las reproducciones de cada artista y las de cada álbum según su título y artista del álbum. En caso de empate se prioriza la escucha más reciente. La portada de un grupo corresponde a la última pista escuchada de ese grupo.
+
+[Inicio](docs/inicio.png) · [Tu experiencia musica](docs/experiencia.png) · [Experiencia en móvil](docs/experiencia-movil.png). Las capturas utilizan una biblioteca de prueba y cifras simuladas.
+
+Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
 
 **Temas** se abre con la paleta de la barra superior. Elige negro, rojo crimson, azul eléctrico, verde teal, dorado o morado. La opción inicial **Según la portada** sigue los colores de cada álbum. Surko guarda la elección en tu cuenta. En la demo HTML se guarda en el navegador.
 
@@ -34,15 +40,19 @@ En **Biblioteca → Listas** aparecen tres selecciones por cuenta. Se calculan a
 
 [Vista de escritorio](docs/inteligentes.png) · [Vista de móvil](docs/inteligentes-movil.png) · [Cómo corregir géneros en tus FLAC](docs/generos.md)
 
-El historial empieza en la 0.8.0. Surko guarda en la base de datos local solo la primera y la última escucha de cada pista por cuenta. La web cuenta una escucha tras reproducir 30 segundos o la mitad del tema, lo que ocurra primero. Los saltos no suman tiempo. Los clientes Subsonic pueden enviar escuchas mediante `scrobble`. Las descargas y solicitudes de audio por sí solas no cuentan.
+Desde la 0.8.0 Surko recuerda las fechas de primera y última escucha por pista y cuenta. La 0.9.0 conserva esas fechas para los temas recientes e inicia los contadores de tiempo y reproducciones en cero. Los totales se guardan en la base de datos local y se acumulan sin límite de periodo.
 
-En **Biblioteca → Listas → Sin género** puedes revisar las pistas sin etiqueta. **Audio** muestra el género y el año. El primer escaneo tras la actualización vuelve a leer los FLAC una vez para reconocer varios campos `GENRE`.
+El tiempo mide la reproducción web efectiva, incluidas las escuchas parciales. Excluye pausas, saltos y esperas por carga, y el fundido cuenta una sola vez. Se envía en intervalos de unos 15 segundos y al pausar o cambiar de pista. Si se pierde la conexión puede perderse el último intervalo. Los avisos Subsonic suman reproducciones, pero no indican minutos escuchados.
+
+La web cuenta una escucha tras reproducir 30 segundos o la mitad del tema, lo que ocurra primero. Los saltos no suman tiempo. Los clientes Subsonic pueden enviar escuchas mediante `scrobble`. Las descargas y solicitudes de audio por sí solas no cuentan.
+
+En **Biblioteca → Listas → Sin género** puedes revisar las pistas sin etiqueta. **Audio** muestra el género y el año. Al actualizar desde una versión anterior a la 0.8.0 se vuelven a leer los FLAC una vez para reconocer varios campos `GENRE`.
 
 ## Cuentas y segundo factor
 
 [Ver la pantalla de acceso](docs/acceso.png) · [Ver el menú del perfil](docs/perfil.png)
 
-Si ya usas la 0.6.0, 0.7.0 o 0.8.0, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
+Si ya usas la 0.6.0 o una versión posterior, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
 
 1. Al actualizar desde una versión anterior a la 0.6.0, respalda `/data` con Surko detenido. La migración asigna los favoritos, listas y dispositivos anteriores al primer administrador y retira el archivo de acceso compartido. Conserva el archivo hasta que la migración termine para mantener las credenciales de los dispositivos.
 2. Con el contenedor en marcha, ejecuta `docker exec surko surko setup` en la terminal de Unraid. Pega el código en la web y crea tu administrador. El código dura 15 minutos y se usa una vez. Si ejecutas el binario directamente, usa `surko setup` con el mismo `SURKO_DATA`.
@@ -101,13 +111,13 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 - Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
-- En Docker la navegación ofrece **Inicio**, **Biblioteca** y **Buscar**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
+- En Docker la navegación ofrece **Inicio**, **Biblioteca**, **Buscar** y **Tu experiencia musica**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
 - **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra las contraseñas, códigos ni el audio. La transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.8.1 .
+docker build -t surko:0.9.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

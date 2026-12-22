@@ -8,7 +8,7 @@
   <Icon>https://raw.githubusercontent.com/diegoshock/surko/main/docs/icon.png</Icon>
   <Network>bridge</Network>
   <Privileged>false</Privileged>
-  <Overview>Biblioteca musical personal. Reproduce tu música con portadas, letras sincronizadas, favoritos, temas de color y listas inteligentes o por género. Cuentas individuales y verificación en dos pasos. Para crear el administrador, ejecuta docker exec surko surko setup en la terminal de Unraid. Solo para una red local de confianza.</Overview>
+  <Overview>Biblioteca musical personal. Reproduce tu música con portadas, letras sincronizadas, favoritos, temas de color y listas inteligentes o por género. Cuentas individuales, estadísticas de escucha y verificación en dos pasos. Para crear el administrador, ejecuta docker exec surko surko setup en la terminal de Unraid. Solo para una red local de confianza.</Overview>
   <Category>MediaApp:Music</Category>
   <WebUI>http://[IP]:[PORT:4690]/</WebUI>
   <ExtraParams>--read-only --cap-drop=ALL --security-opt=no-new-privileges</ExtraParams>

@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { type LibraryScan, missingText } from './scan'
+import { ListeningRows } from './activity'
 import { SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
 import { useAccount } from './accounts'
@@ -268,6 +269,9 @@ export function Home({
             Abrir biblioteca
           </button>
         </div>
+      )}
+      {p instanceof StreamPlayer && (
+        <ListeningRows p={p} now={now} revision={scan.info?.revision} />
       )}
       {recent.length > 0 && (
         <>

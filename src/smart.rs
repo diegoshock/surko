@@ -29,14 +29,19 @@ pub const PLAYLISTS: [(List, &str, &str); 3] = [
     ),
 ];
 
-pub fn record(db: &Connection, owner: i64, id: i64, at: Option<i64>) -> Result<bool> {
+// The web sends one event per qualified play. Subsonic may supply the
+// original millisecond timestamp of a listen synced later.
+pub fn record(db: &Connection, owner: i64, id: i64, at_ms: Option<i64>) -> Result<bool> {
     let changed = db.prepare_cached(
-        "INSERT INTO listens(owner,track_id,first_play,last_play)
-         SELECT ?1,id,coalesce(?3,unixepoch()),coalesce(?3,unixepoch())
-         FROM tracks WHERE id=?2 AND available=1
+        "INSERT INTO listens(owner,track_id,first_play,last_play,last_ms,plays)
+         SELECT ?1,id,stamp/1000,stamp/1000,stamp,1
+         FROM tracks CROSS JOIN (SELECT coalesce(?3,cast(unixepoch('subsec')*1000 AS INTEGER)) AS stamp)
+         WHERE id=?2 AND available=1
          ON CONFLICT(owner,track_id) DO UPDATE SET
-           first_play=min(first_play,excluded.first_play),last_play=max(last_play,excluded.last_play)"
-    )?.execute(params![owner,id,at])?;
+           first_play=min(first_play,excluded.first_play),last_play=max(last_play,excluded.last_play),
+           last_ms=max(last_ms,excluded.last_ms),
+           plays=plays + (?3 IS NULL OR excluded.last_ms<>last_ms)"
+    )?.execute(params![owner,id,at_ms])?;
     Ok(changed == 1)
 }
 

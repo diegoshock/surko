@@ -51,6 +51,7 @@ import {
 import { AccessGate, Profile, useAccount } from './accounts'
 import { Mark, Artwork, sampleColors } from './art'
 import { useLibraryScan } from './scan'
+import { Experience } from './activity'
 import { useTheme } from './themes'
 import { themes } from './music'
 import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
@@ -595,7 +596,7 @@ const tabs = [
   ['Cola', ListMusic],
   ['Audio', SlidersHorizontal],
 ] as const
-type Screen = 'home' | 'library' | 'playing' | 'search'
+type Screen = 'home' | 'library' | 'playing' | 'search' | 'experience'
 
 function App() {
   const [, refresh] = useReducer((n) => n + 1, 0)
@@ -658,11 +659,19 @@ function App() {
         toggle()
       }
     }
+    if (server) {
+      window.addEventListener('pagehide', server.flushTime)
+      document.addEventListener('visibilitychange', server.flushTime)
+    }
     window.addEventListener('keydown', keys)
     return () => {
       clearInterval(tick)
       window.clearTimeout(p.timer)
-      server?.dispose()
+      if (server) {
+        window.removeEventListener('pagehide', server.flushTime)
+        document.removeEventListener('visibilitychange', server.flushTime)
+        server.dispose()
+      }
       window.removeEventListener('keydown', keys)
     }
   }, [])
@@ -773,6 +782,18 @@ function App() {
               <Search />
               Buscar
             </button>
+            {server && (
+              <button
+                className="experience-link"
+                aria-label="Tu experiencia musica"
+                aria-current={page === 'experience' ? 'page' : undefined}
+                onClick={() => navigate('experience')}
+              >
+                <AudioLines />
+                <span>Tu experiencia musica</span>
+                <span>Experiencia</span>
+              </button>
+            )}
           </nav>
           <div className="prefs">
             {picker}
@@ -824,6 +845,17 @@ function App() {
         />
       )}
       <main>
+        {server && page === 'experience' && (
+          <Experience
+            p={server}
+            now={() => {
+              navigate('playing')
+              setTab(0)
+            }}
+            library={() => navigate('library')}
+            revision={scan.info?.revision}
+          />
+        )}
         {page === 'home' && (
           <Home
             scan={scan}

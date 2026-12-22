@@ -142,6 +142,26 @@ admin.request("tracks?smart=bad", status=400)
 anonymous.request(f"tracks/{track}/played", {}, 401)
 admin.request("tracks/999999999/played", {}, 404)
 
+# Cumulative minutes and rankings are scoped to the authenticated account.
+anonymous.request("activity",status=401)
+anonymous.request("activity",{"milliseconds":60000},401)
+baseline = admin.request("activity")
+assert second.request("activity") == dict(milliseconds=0, plays=0, top=[], recent=[], artist=None, album=None)
+second.request("activity", {"milliseconds":0}, 400)
+second.request("activity", {"milliseconds":3600001}, 400)
+for elapsed in [61000, 14500]:
+    second.request("activity", {"milliseconds":elapsed}, 204)
+hours = second.request("tracks?q=las+horas")["items"][0]["id"]
+for song in [other_track]*3 + [track,track,hours,hours]:
+    second.request(f"tracks/{song}/played", {}, 204)
+summary = second.request("activity")
+assert summary["milliseconds"] == 75500 and summary["plays"] == 7
+assert summary["top"][0]["track"]["id"] == other_track and summary["top"][0]["plays"] == 3
+assert summary["recent"][0]["track"]["id"] == hours and len(summary["recent"]) == 3
+assert summary["artist"]["track"]["artist"] == "Vera Norte" and summary["artist"]["plays"] == 4
+assert summary["album"]["track"]["album"] == "A contraluz" and summary["album"]["plays"] == 4
+assert admin.request("activity") == baseline
+
 admin.request("users/" + str(uid), {"enabled": False}, 204, "PATCH")
 second.request("status", status=401)
 second.request("login", other, 401)

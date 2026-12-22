@@ -47,6 +47,28 @@ pub struct Track {
     genre: Option<String>,
     year: Option<u32>,
 }
+impl Track {
+    pub(crate) const COLUMNS: &str = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year";
+    pub(crate) fn read(r: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(Track {
+            id: r.get(0)?,
+            title: r.get(1)?,
+            artist: r.get(2)?,
+            album: r.get(3)?,
+            album_artist: r.get(4)?,
+            number: r.get(5)?,
+            length: r.get(6)?,
+            format: r.get(7)?,
+            hz: r.get(8)?,
+            bits: r.get(9)?,
+            bitrate: r.get(10)?,
+            favorite: r.get(11)?,
+            genre: r.get(12)?,
+            year: r.get(13)?,
+        })
+    }
+}
+
 #[derive(Serialize)]
 pub struct Page {
     items: Vec<Track>,
@@ -144,6 +166,9 @@ impl Library {
                 first_play INTEGER NOT NULL, last_play INTEGER NOT NULL,
                 PRIMARY KEY(owner,track_id)
             );
+            CREATE TABLE IF NOT EXISTS listening_time (
+                owner INTEGER PRIMARY KEY, played_ms INTEGER NOT NULL
+            );
             CREATE INDEX IF NOT EXISTS listens_by_track ON listens(track_id);
             CREATE INDEX IF NOT EXISTS play_order ON tracks(available,album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path);
         ")?;
@@ -170,6 +195,20 @@ impl Library {
             let tx = db.transaction()?;
             tx.execute_batch(
                 "UPDATE tracks SET channels=NULL WHERE format='FLAC'; PRAGMA user_version=1;",
+            )?;
+            tx.commit()?;
+        }
+        // Older releases retained first/last dates, not play counts.
+        if !db
+            .prepare("SELECT * FROM listens LIMIT 0")?
+            .column_names()
+            .contains(&"plays")
+        {
+            let tx = db.transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE listens ADD COLUMN plays INTEGER NOT NULL DEFAULT 0;
+               ALTER TABLE listens ADD COLUMN last_ms INTEGER NOT NULL DEFAULT 0;
+               UPDATE listens SET last_ms=last_play*1000;",
             )?;
             tx.commit()?;
         }
@@ -408,7 +447,7 @@ impl Library {
                 "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
             ),
         };
-        let columns = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year";
+        let columns = Track::COLUMNS;
         // SQLite takes bare columns from the row containing the single min/max.
         let representative = match f.view {
             View::Tracks => "",
@@ -430,24 +469,7 @@ impl Library {
                     owner,
                     f.offset
                 ],
-                |r| {
-                    Ok(Track {
-                        id: r.get(0)?,
-                        title: r.get(1)?,
-                        artist: r.get(2)?,
-                        album: r.get(3)?,
-                        album_artist: r.get(4)?,
-                        number: r.get(5)?,
-                        length: r.get(6)?,
-                        format: r.get(7)?,
-                        hz: r.get(8)?,
-                        bits: r.get(9)?,
-                        bitrate: r.get(10)?,
-                        favorite: r.get(11)?,
-                        genre: r.get(12)?,
-                        year: r.get(13)?,
-                    })
-                },
+                Track::read,
             )?
             .collect::<rusqlite::Result<_>>()?;
         Ok(Page {

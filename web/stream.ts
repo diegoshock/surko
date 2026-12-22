@@ -40,6 +40,33 @@ export class StreamPlayer extends Player {
   private incoming?: HTMLAudioElement
   private fadeTimer?: number
   private attempted = false
+  // Only the foreground element owns the timer, even during a crossfade.
+  private since?: number
+  private startClock = () => {
+    if (this.playing && !this.current?.seeking) this.since ??= performance.now()
+  }
+  private stopClock = () => {
+    this.flushTime()
+    this.since = undefined
+  }
+  flushTime = () => {
+    if (this.since === undefined) return
+    const now = performance.now()
+    const milliseconds = Math.round(now - this.since)
+    if (milliseconds < 1) return
+    this.since = now
+    void api('activity', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ milliseconds }),
+    })
+      .then(() => window.dispatchEvent(new Event('surko-activity')))
+      .catch(() => {
+        this.message = 'No se pudo guardar el tiempo de escucha.'
+        this.redraw()
+      })
+  }
   private get following() {
     return this.repeat ? this.index : (this.index + 1) % this.tracks.length
   }
@@ -60,6 +87,12 @@ export class StreamPlayer extends Player {
   }
   private release(element?: HTMLAudioElement) {
     if (!element) return
+    if (element === this.current) this.stopClock()
+    element.onplaying =
+      element.onwaiting =
+      element.onpause =
+      element.onseeking =
+        null
     element.onended = element.onerror = element.onloadedmetadata = null
     element.ontimeupdate = null
     element.pause()
@@ -121,13 +154,20 @@ export class StreamPlayer extends Player {
   }
   private attach(audio: HTMLAudioElement) {
     this.current = audio
+    audio.onplaying = this.startClock
+    audio.onpause = audio.onwaiting = audio.onseeking = this.stopClock
+    if (!audio.paused && audio.readyState >= 3) this.startClock()
     audio.volume = this.volume
     this.attempted = false
     const track = this.track
     const id = track.remote?.id
     if (id) {
       // Media ranges exclude skipped sections, including seeks near the end.
+      let recorded = false
       audio.ontimeupdate = () => {
+        if (this.since !== undefined && performance.now() - this.since >= 15000)
+          this.flushTime()
+        if (recorded) return
         if (
           this.current !== audio ||
           !isFinite(audio.duration) ||
@@ -139,16 +179,18 @@ export class StreamPlayer extends Player {
         for (let i = 0; i < ranges.length; i++)
           seconds += ranges.end(i) - ranges.start(i)
         if (seconds < Math.min(30, audio.duration / 2)) return
-        audio.ontimeupdate = null
+        recorded = true
         api('tracks/' + id + '/played', {
           method: 'POST',
           keepalive: true,
-        }).catch(() => {
-          if (this.current === audio) {
-            this.message = 'No se pudo registrar esta escucha.'
-            this.redraw()
-          }
         })
+          .then(() => window.dispatchEvent(new Event('surko-activity')))
+          .catch(() => {
+            if (this.current === audio) {
+              this.message = 'No se pudo registrar esta escucha.'
+              this.redraw()
+            }
+          })
       }
     }
     const onMetadata = () => {
@@ -213,6 +255,7 @@ export class StreamPlayer extends Player {
   pause() {
     window.clearInterval(this.fadeTimer)
     this.position = this.time
+    this.stopClock()
     this.current?.pause()
     this.cancelFade()
     this.redraw()

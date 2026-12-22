@@ -28,8 +28,8 @@ async function run(browser) {
   await btn('Entrar').click()
   await btn('Perfil').click()
   assert.deepEqual(
-    (await page.locator('nav button').allTextContents()).map((t) => t.trim()),
-    ['Inicio', 'Biblioteca', 'Buscar'],
+    (await page.locator('nav button').allInnerTexts()).map((t) => t.trim()),
+    ['Inicio', 'Biblioteca', 'Buscar', 'Tu experiencia musica'],
   )
   assert.equal(await page.locator('input[type=file]').count(), 0)
   await page.getByRole('button', { name: /Quitar archivos faltantes/ }).click()
@@ -43,6 +43,19 @@ async function run(browser) {
     .getByText('No se encontraron nuevos archivos faltantes.')
     .waitFor()
   await btn('Cerrar').click()
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await page.getByRole('heading', { name: 'Las más reproducidas' }).waitFor()
+  await page
+    .getByRole('heading', { name: 'Reproducidas recientemente' })
+    .waitFor()
+  await page.getByRole('heading', { name: 'Recién añadidos' }).waitFor()
+  await btn('Tu experiencia musica').click()
+  await page.getByText('Minutos escuchados').waitFor()
+  for (const width of [1366, 960, 810, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), width)
+  }
+  await btn('Inicio').click()
   await page.setViewportSize({ width: 1366, height: 860 })
   await btn('Temas').click()
   for (const name of [
@@ -176,7 +189,15 @@ async function run(browser) {
     .getByText(/Rock; Indie · 2004/)
     .waitFor()
   await screenshot('senal')
+  const timeSaved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/activity') &&
+      r.request().method() === 'POST' &&
+      r.status() === 204,
+  )
   await btn('Pausar').click()
+  const ms = (await timeSaved).request().postDataJSON().milliseconds
+  assert.ok(ms > 0 && ms < 15000)
   await btn('Siguiente').click()
   await page.getByRole('heading', { name: 'Las horas' }).waitFor()
   await page.waitForFunction(

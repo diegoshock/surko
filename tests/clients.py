@@ -157,10 +157,15 @@ def smart_ids(name):
 assert smart_ids("millennial") == [track]
 assert not smart_ids("forgotten")
 old = int((time.time() - 91*86400)*1000)
+initial = web("activity")
 call("scrobble", id=track, time=old, submission="false")
+assert web("activity") == initial
 assert not smart_ids("forgotten")
 call("scrobble", id=track, time=old)
 assert smart_ids("forgotten") == [track]
+call("scrobble", id=track, time=old)
+assert web("activity")["plays"] == initial["plays"]+1
+assert web("activity")["milliseconds"] == initial["milliseconds"]
 assert track not in smart_ids("weekly")
 web(path+"played","POST",{},204)
 call("scrobble", id=track, time=old)

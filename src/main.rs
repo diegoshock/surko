@@ -1,4 +1,5 @@
 mod access;
+mod activity;
 mod clients;
 mod library;
 mod mixes;
@@ -215,6 +216,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let protected = Router::new()
         .route("/status", get(status))
+        .route(
+            "/activity",
+            get(activity::summary).post(activity::report_time),
+        )
         .route("/theme", put(access::theme))
         .route("/mixes/genres", get(mixes::genres))
         .route("/mixes/preview", post(mixes::preview))

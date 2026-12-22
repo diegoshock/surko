@@ -200,7 +200,7 @@ impl Scrobbles {
                     if ms <= 0 || ms / 1000 > now + 300 {
                         return Err(Fault::Invalid);
                     }
-                    Ok((ms / 1000).min(now))
+                    Ok(ms.min(now * 1000 + 999))
                 })
                 .transpose()?;
             if !smart::record(&tx, owner, id, when)? {
