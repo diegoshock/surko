@@ -29,11 +29,21 @@ for i, (artist, album, title, ext) in enumerate(songs):
             "-metadata",f"artist={artist}","-metadata",f"track={i+1}"]
     if i < 6:
         args += ["-metadata", "genre=" + ["Rock", "Rock", "Pop", "Rock", "Folk", "Electrónica"][i]]
+    if i == 0:
+        args += ['-metadata','date=2004', '-metadata','EXTRA=Indie']
+    if i == 3:
+        args += ['-metadata','date=2010']
     if ext == 'm4a':
         args += ['-c:a', 'alac']
     if ext == 'flac':
         args += ['-sample_fmt','s32']
     subprocess.run(args+[str(path)],check=True)
+    if i == 0:
+        # FFmpeg combines duplicate keys. Rename this equal-length Vorbis
+        # comment to create a genuine second GENRE field in the fixture.
+        data = path.read_bytes()
+        assert b'EXTRA=Indie' in data
+        path.write_bytes(data.replace(b'EXTRA=Indie', b'GENRE=Indie', 1))
     path.with_suffix('.lrc').write_text('[00:00.00]Al filo de la tarde\n[00:04.00]Se disuelve la ciudad\n[00:08.00]Nos perdimos en el aire\n[00:12.00]Sin mirar atrás\n',encoding="utf-8")
 (music/"invalid.mp3").write_bytes(b"not audio")
 (music/"alias.flac").symlink_to("Vera Norte/A contraluz/01.flac")

@@ -102,7 +102,7 @@ second.request("theme", "unknown", 400, "PUT")
 assert second.request("auth")["user"]["theme"] == "electric"
 assert admin.request("auth")["user"].get("theme") == before
 genres = {g["name"]: g["count"] for g in admin.request("mixes/genres")}
-assert genres["Rock"] == 3 and genres[""] == 1, genres
+assert genres["Rock"] == 3 and genres[""] == 1 and genres["Indie"] == 1, genres
 criteria = dict(genre=None, limit=60, favorites=False, variety=True)
 preview = admin.request("mixes/preview", criteria)
 assert len(preview) == 7 and len(set(t["artist"] for t in preview[:4])) == 4
@@ -130,7 +130,18 @@ assert all(d["id"] != device for d in admin.request("devices"))
 admin.request("devices/" + device, status=204, method="DELETE")
 key = pair["apiKey"]
 assert [s["id"] for s in second.subsonic("getStarred2", key)["starred2"]["song"]] == [str(other_track)]
-assert len(second.subsonic("getPlaylists", key)["playlists"]["playlist"]) == 1
+lists = second.subsonic("getPlaylists", key)["playlists"]["playlist"]
+assert [l["name"] for l in lists if not l["id"].startswith("smart-")] == [playlist]
+assert len(lists) == 4
+assert second.request("tracks?smart=millennial")["total"] == 0
+assert [t["id"] for t in admin.request("tracks?smart=millennial")["items"]] == [track]
+assert admin.request("tracks?smart=untagged")["total"] == 1
+assert admin.request("tracks?smart=forgotten")["total"] == 0
+assert admin.request("tracks?smart=weekly") == admin.request("tracks?smart=weekly")
+admin.request("tracks?smart=bad", status=400)
+anonymous.request(f"tracks/{track}/played", {}, 401)
+admin.request("tracks/999999999/played", {}, 404)
+
 admin.request("users/" + str(uid), {"enabled": False}, 204, "PATCH")
 second.request("status", status=401)
 second.request("login", other, 401)

@@ -1,10 +1,10 @@
-// An intentionally limited read-only Subsonic 1.16.1 interface. Do not
+// An intentionally limited Subsonic 1.16.1 interface. Do not
 // advertise extensions or write operations which Surko does not implement.
 use super::{
     catalog::{self, Albums, Selection, Song},
     device, equal,
 };
-use crate::{App, audio, cover, library::normalize};
+use crate::{App, audio, cover, library::normalize, smart};
 use axum::{
     Json,
     body::Bytes,
@@ -153,15 +153,63 @@ pub async fn handle(
     body: Bytes,
 ) -> Response {
     let mut params = Params::new();
+    let mut plays = Scrobbles::default();
     for (key, value) in url::form_urlencoded::parse(query.as_deref().unwrap_or_default().as_bytes())
         .chain(url::form_urlencoded::parse(&body))
     {
+        match key.as_ref() {
+            "id" => plays.ids.push(value.to_string()),
+            "time" => plays.times.push(value.to_string()),
+            _ => {}
+        }
         params.insert(key.into_owned(), value.into_owned());
     }
     let json_format = text(&params, "f").eq_ignore_ascii_case("json");
     let method = method.strip_suffix(".view").unwrap_or(&method);
-    let result = dispatch(app, method.to_owned(), params, headers, json_format).await;
+    let result = dispatch(app, method.to_owned(), params, headers, json_format, plays).await;
     result.unwrap_or_else(|err| envelope(Err(err), json_format))
+}
+
+#[derive(Default)]
+struct Scrobbles {
+    ids: Vec<String>,
+    times: Vec<String>,
+}
+impl Scrobbles {
+    fn store(self, db: &mut Connection, owner: i64, submission: &str) -> Result<Value> {
+        if self.ids.is_empty() {
+            return Err(Fault::Missing);
+        }
+        if self.ids.len() > 250 || (!self.times.is_empty() && self.ids.len() != self.times.len()) {
+            return Err(Fault::Invalid);
+        }
+        match submission {
+            "false" | "0" => return Ok(json!({})), // now playing, not a completed listen
+            "" | "true" | "1" => (),
+            _ => return Err(Fault::Invalid),
+        }
+        let tx = db.transaction()?;
+        let now: i64 = tx.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+        for (i, raw) in self.ids.iter().enumerate() {
+            let id = raw.parse::<i64>().map_err(|_| Fault::Invalid)?;
+            let when = self
+                .times
+                .get(i)
+                .map(|raw| {
+                    let ms = raw.parse::<i64>().map_err(|_| Fault::Invalid)?;
+                    if ms <= 0 || ms / 1000 > now + 300 {
+                        return Err(Fault::Invalid);
+                    }
+                    Ok((ms / 1000).min(now))
+                })
+                .transpose()?;
+            if !smart::record(&tx, owner, id, when)? {
+                return Err(Fault::NotFound);
+            }
+        }
+        tx.commit()?;
+        Ok(json!({}))
+    }
 }
 
 async fn dispatch(
@@ -170,6 +218,7 @@ async fn dispatch(
     mut params: Params,
     headers: HeaderMap,
     json_format: bool,
+    plays: Scrobbles,
 ) -> Result<Response> {
     let owner = authenticate(&app, &mut params).await?;
     if !matches!(text(&params, "musicFolderId"), "" | "1") {
@@ -222,6 +271,9 @@ async fn dispatch(
         _ => {
             let result = tokio::task::spawn_blocking(move || {
                 let mut db = app.library.connect().map_err(|_| Fault::Internal)?;
+                if method == "scrobble" {
+                    return plays.store(&mut db, owner, text(&params, "submission"));
+                }
                 db.create_scalar_function(
                     "surko_norm",
                     1,
@@ -391,19 +443,30 @@ fn query(db: &Connection, owner: i64, method: &str, p: &Params) -> Result<Value>
             };
             json!({(name):{"artist":[],"album":[],"song":songs(catalog::songs(db,owner,Selection::Favorites,-1,0)?)}})
         }
-        "getPlaylists" => json!({"playlists":{"playlist":catalog::playlists(db,owner,user,None)?}}),
+        "getPlaylists" => {
+            let mut lists = catalog::playlists(db, owner, user, None)?;
+            for entry in smart::PLAYLISTS {
+                lists.push(catalog::smart_playlist(db, owner, user, entry)?);
+            }
+            json!({"playlists":{"playlist":lists}})
+        }
         "getPlaylist" => {
-            let name = catalog::decode_name("pl", required(p, "id")?).ok_or(Fault::NotFound)?;
-            let mut list = catalog::playlists(db, owner, user, Some(&name))?
-                .pop()
-                .ok_or(Fault::NotFound)?;
-            list["entry"] = json!(songs(catalog::songs(
-                db,
-                owner,
-                Selection::Playlist(&name),
-                -1,
-                0
-            )?));
+            let id = required(p, "id")?;
+            let (mut list, entries) =
+                if let Some(entry) = smart::PLAYLISTS.into_iter().find(|e| e.1 == id) {
+                    let list = catalog::smart_playlist(db, owner, user, entry)?;
+                    (list, catalog::songs(db, owner, Selection::Smart, -1, 0)?)
+                } else {
+                    let name = catalog::decode_name("pl", id).ok_or(Fault::NotFound)?;
+                    let list = catalog::playlists(db, owner, user, Some(&name))?
+                        .pop()
+                        .ok_or(Fault::NotFound)?;
+                    (
+                        list,
+                        catalog::songs(db, owner, Selection::Playlist(&name), -1, 0)?,
+                    )
+                };
+            list["entry"] = json!(songs(entries));
             json!({"playlist":list})
         }
         "star" | "unstar" | "createPlaylist" | "updatePlaylist" | "deletePlaylist"

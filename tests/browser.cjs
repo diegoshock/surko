@@ -56,6 +56,24 @@ async function run(browser) {
   await btn('Cerrar').click()
   await btn('Biblioteca').click()
   await btn('Listas').click()
+  for (const [title, count] of [
+    ['Sin género', 1],
+    ['Descubrimientos semanales', null],
+    ['Olvidadas hace meses', 0],
+    ['Tus favoritas de los 2000', 1],
+  ]) {
+    await btn(title).click()
+    await page.getByRole('heading', { name: title, exact: true }).waitFor()
+    await page.waitForFunction(
+      (n) =>
+        n === null
+          ? document.querySelectorAll('.track-row .song').length > 0
+          : document.querySelectorAll('.track-row .song').length === n,
+      count,
+    )
+    assert.equal(await page.evaluate(() => document.body.scrollWidth), 320)
+    await btn('Volver a listas').click()
+  }
   await btn('Crear lista').click()
   await page.getByRole('combobox', { name: 'Género' }).selectOption('gRock')
   const picks = page.locator('.mix-preview li b')
@@ -134,6 +152,10 @@ async function run(browser) {
   await page
     .locator('.signal')
     .getByText(/FLAC · 24 bits/)
+    .waitFor()
+  await page
+    .locator('.signal')
+    .getByText(/Rock; Indie · 2004/)
     .waitFor()
   await screenshot('senal')
   await btn('Pausar').click()

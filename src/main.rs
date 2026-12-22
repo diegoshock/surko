@@ -3,6 +3,7 @@ mod clients;
 mod library;
 mod mixes;
 mod online;
+mod smart;
 use access::{Access, User};
 use anyhow::{Context, ensure};
 use axum::{
@@ -226,6 +227,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/scan", post(scan))
         .route("/tracks", get(tracks))
         .route("/tracks/{id}/playlists", get(playlists).put(membership))
+        .route("/tracks/{id}/played", post(smart::played))
         .route("/tracks/{id}/favorite", put(favorite))
         .route("/tracks/{id}/audio", get(audio))
         .route("/tracks/{id}/lyrics", get(lyrics))

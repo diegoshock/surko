@@ -2543,3 +2543,174 @@ dialog,
     font-size: 13px;
   }
 }
+
+.smart {
+  margin: 26px 0 22px;
+}
+.smart-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 13px;
+}
+.smart-title h2 {
+  font-size: 20px;
+  letter-spacing: -0.035em;
+}
+.smart-title button {
+  font-size: 13px;
+  min-height: 38px;
+  font-weight: 700;
+  gap: 6px;
+  color: var(--accent);
+  padding: 0 11px;
+  border-radius: 22px;
+  background: #ffffff08;
+  border: 1px solid var(--edge);
+}
+.smart-title button:hover {
+  background: #ffffff14;
+}
+.smart-title svg {
+  width: 16px;
+}
+.smart-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.smart-card {
+  --tone: var(--accent);
+  text-align: left;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  gap: 20px;
+  align-items: start;
+  flex-direction: column;
+  padding: clamp(16px, 1.8vw, 26px);
+  border: 1px solid var(--edge);
+  border-radius: 22px;
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--tone) 16%, transparent),
+    #ffffff03
+  );
+}
+.smart-card.forgotten {
+  --tone: color-mix(in srgb, var(--accent) 30%, #9bafff);
+}
+.smart-card.millennial {
+  --tone: color-mix(in srgb, var(--accent) 30%, #ff95ad);
+}
+.smart-card:before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: -62px;
+  top: -84px;
+  width: 240px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 5px,
+    var(--tone) 6px,
+    transparent 7px 10px
+  );
+  opacity: 0.23;
+  mask-image: linear-gradient(25deg, transparent 15%, black 76%);
+}
+.smart-card > span {
+  border-radius: 15px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+.smart-card:hover {
+  border-color: var(--tone);
+  color: var(--ink);
+}
+.smart-card > svg {
+  position: absolute;
+  right: 18px;
+  top: 26px;
+  width: 18px;
+}
+.smart-card b {
+  font-size: clamp(16px, 1.28vw, 21px);
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.smart-card small {
+  display: block;
+  margin-top: 5px;
+  font-size: 13px;
+}
+.smart-hint {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 0 0 14px;
+}
+@media (max-width: 850px) {
+  .smart-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .smart-card {
+    flex-direction: row;
+    justify-content: start;
+    align-items: center;
+    gap: 12px;
+    padding: 15px;
+  }
+  .smart-card > span {
+    flex: none;
+  }
+  .smart-card > svg {
+    position: static;
+    margin-left: auto;
+  }
+  .smart-card:before {
+    right: -130px;
+    opacity: 0.17;
+  }
+  .smart-title h2 {
+    font-size: 18px;
+  }
+}
+@media (max-width: 420px) {
+  .smart {
+    margin-top: 16px;
+  }
+  .smart-title {
+    gap: 6px;
+  }
+  .smart-title button {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .smart-title button svg:last-child {
+    display: none;
+  }
+  .smart-card {
+    padding: 14px 12px;
+    gap: 10px;
+  }
+  .smart-card > span {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+  }
+  .smart-card b {
+    font-size: 15px;
+  }
+  .smart-card small {
+    font-size: 12px;
+  }
+}

@@ -146,6 +146,28 @@ xml = ET.fromstring(request(rest("getPlaylists", f="xml"))[1])
 assert any(p.get("name") == name for p in xml.findall(".//{*}playlist"))
 web(path + "playlists", "PUT", dict(name=name, add=False), 204)
 
+# Subsonic and web expose the same account-specific lists, even when empty.
+def smart_ids(name):
+    listing = call("getPlaylist", id="smart-" + name)["playlist"]
+    ids = [item["id"] for item in listing["entry"]]
+    assert len(ids) == listing["songCount"]
+    assert ids == [str(item["id"]) for item in web("tracks?smart=" + name)["items"]]
+    return ids
+
+assert smart_ids("millennial") == [track]
+assert not smart_ids("forgotten")
+old = int((time.time() - 91*86400)*1000)
+call("scrobble", id=track, time=old, submission="false")
+assert not smart_ids("forgotten")
+call("scrobble", id=track, time=old)
+assert smart_ids("forgotten") == [track]
+assert track not in smart_ids("weekly")
+web(path+"played","POST",{},204)
+call("scrobble", id=track, time=old)
+assert not smart_ids("forgotten")
+call("scrobble", id=track, time="bad", error=0)
+call("scrobble", id="999999999", error=70)
+
 # ReChord Navi sends POST forms even for artwork, streaming and downloads.
 api = pair("apikey")
 secret = api["apiKey"]
@@ -189,6 +211,7 @@ try:
         created.append(file)
     scan()
     # A full preview of the indexed catalog, including results past the first page.
+    assert len(smart_ids("weekly")) == 30
     criteria = dict(limit=60, genre="Rock", favorites=False, variety=True)
     picks = web("mixes/preview", "POST", criteria)
     assert len(picks) == 60 and len({p["id"] for p in picks}) == 60

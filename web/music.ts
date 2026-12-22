@@ -32,6 +32,8 @@ export interface Metadata {
   hz: number | null
   bits: number | null
   bitrate: number | null
+  genre: string | null
+  year: number | null
 }
 export interface Track {
   remote?: Metadata

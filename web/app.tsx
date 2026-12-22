@@ -31,6 +31,7 @@ import {
   Rewind,
   FastForward,
   FileAudio,
+  Tags,
   Laptop,
   Play,
   Pause,
@@ -455,6 +456,17 @@ function Signal({ p }: { p: Player }) {
   const t = p.track
   const rows = [
     [Disc3, t.album, t.artist],
+    ...(t.remote
+      ? [
+          [
+            Tags,
+            'Género y año',
+            (t.remote.genre || 'Sin género') +
+              ' · ' +
+              (t.remote.year || 'Sin año'),
+          ] as const,
+        ]
+      : []),
     [
       FileAudio,
       'Fuente',

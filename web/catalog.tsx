@@ -14,6 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
 import { useAccount } from './accounts'
 import { Artwork } from './art'
@@ -319,6 +320,7 @@ export function Catalog({
     'tracks',
   )
   const [artist, setArtist] = useState<string>()
+  const [smart, setSmart] = useState<Smart>()
   const [playlist, setPlaylist] = useState<string>()
   const [lists, setLists] = useState<Playlist[]>([])
   const [query, search] = useState('')
@@ -359,6 +361,7 @@ export function Catalog({
     focus(undefined)
     setArtist(undefined)
     setPlaylist(undefined)
+    setSmart(undefined)
     setView(next)
     go(0)
   }
@@ -392,6 +395,7 @@ export function Catalog({
             offset: String(offset),
             favorites: String(favorites),
           })
+          if (smart) params.set('smart', smart)
           if (playlist) params.set('playlist', playlist)
           if (artist) params.set('artist', artist)
           if (album?.remote) {
@@ -427,6 +431,7 @@ export function Catalog({
     view,
     artist,
     playlist,
+    smart,
     query,
     album,
     favorites,
@@ -469,7 +474,8 @@ export function Catalog({
       <div className="heading">
         <div>
           <h1>
-            {album?.album ||
+            {(smart && smartLists[smart].title) ||
+              album?.album ||
               artist ||
               playlist ||
               (searching ? 'Buscar' : 'Biblioteca')}
@@ -532,6 +538,14 @@ export function Catalog({
       </div>
       {view === 'lists' ? (
         <div>
+          <SmartLists
+            open={(kind) => {
+              browse('tracks')
+              search('')
+              filter(false)
+              setSmart(kind)
+            }}
+          />
           <Mixes
             open={(name) => {
               browse('tracks')
@@ -612,15 +626,18 @@ export function Catalog({
               </>
             )}
           </div>
-          {(album || artist || playlist) && (
+          {smart && <p className="smart-hint">{smartLists[smart].hint}</p>}
+          {(album || artist || playlist || smart) && (
             <button
               className="clear"
               onClick={() =>
-                browse(playlist ? 'lists' : artist ? 'artists' : 'albums')
+                browse(
+                  playlist || smart ? 'lists' : artist ? 'artists' : 'albums',
+                )
               }
             >
               <X /> Volver a{' '}
-              {playlist ? 'listas' : artist ? 'artistas' : 'álbumes'}
+              {playlist || smart ? 'listas' : artist ? 'artistas' : 'álbumes'}
             </button>
           )}
           {error && <p role="alert">{error}</p>}
@@ -696,7 +713,8 @@ export function Catalog({
                         aria-pressed={t.favorite}
                         onClick={async () => {
                           await setFavorite(p, song)
-                          if (favorites) refresh((n) => n + 1)
+                          if (favorites || smart === 'millennial')
+                            refresh((n) => n + 1)
                         }}
                       >
                         <Star fill={t.favorite ? 'currentColor' : 'none'} />
@@ -712,20 +730,24 @@ export function Catalog({
               <section className="empty">
                 <Disc3 />
                 <h2>
-                  {queryActive
-                    ? 'Sin coincidencias'
-                    : busy
-                      ? 'Escaneando tu música'
-                      : 'Biblioteca vacía'}
+                  {smart && !query && !favorites
+                    ? 'Sin canciones por ahora'
+                    : queryActive
+                      ? 'Sin coincidencias'
+                      : busy
+                        ? 'Escaneando tu música'
+                        : 'Biblioteca vacía'}
                 </h2>
                 <p>
-                  {queryActive
-                    ? 'Prueba con otro filtro.'
-                    : busy
-                      ? 'Las pistas aparecerán cuando termine el escaneo.'
-                      : user.admin
-                        ? 'Comprueba la ruta de /music y sus permisos de lectura. Después pulsa Escanear.'
-                        : 'Pide al administrador que revise la biblioteca.'}
+                  {smart && !query && !favorites
+                    ? smartLists[smart].empty
+                    : queryActive
+                      ? 'Prueba con otro filtro.'
+                      : busy
+                        ? 'Las pistas aparecerán cuando termine el escaneo.'
+                        : user.admin
+                          ? 'Comprueba la ruta de /music y sus permisos de lectura. Después pulsa Escanear.'
+                          : 'Pide al administrador que revise la biblioteca.'}
                 </p>
               </section>
             )

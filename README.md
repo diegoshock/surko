@@ -8,7 +8,7 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.7.0
+## Surko Web 0.8.0
 
 Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en monitores ultrapanorámicos. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
@@ -22,11 +22,27 @@ Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en m
 
 **Ahora suena** muestra la portada y la letra sincronizada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
 
+## Listas inteligentes
+
+En **Biblioteca → Listas** aparecen tres selecciones por cuenta. Se calculan al abrirlas y se mantienen separadas de las listas guardadas manualmente.
+
+| Lista | Selección |
+| --- | --- |
+| Descubrimientos semanales | Hasta 30 pistas de la biblioteca sin escuchas registradas antes del lunes a las 00:00 UTC. Escuchar una pista durante la semana la mantiene en esa selección hasta el lunes siguiente. |
+| Olvidadas hace meses | Pistas que escuchaste por última vez hace al menos 90 días, empezando por las más antiguas. |
+| Tus favoritas de los 2000 | Favoritas con año entre 2000 y 2009, según las etiquetas. |
+
+[Vista de escritorio](docs/inteligentes.png) · [Vista de móvil](docs/inteligentes-movil.png) · [Cómo corregir géneros en tus FLAC](docs/generos.md)
+
+El historial empieza en la 0.8.0. Surko guarda en la base de datos local solo la primera y la última escucha de cada pista por cuenta. La web cuenta una escucha tras reproducir 30 segundos o la mitad del tema, lo que ocurra primero. Los saltos no suman tiempo. Los clientes Subsonic pueden enviar escuchas mediante `scrobble`. Las descargas y solicitudes de audio por sí solas no cuentan.
+
+En **Biblioteca → Listas → Sin género** puedes revisar las pistas sin etiqueta. **Audio** muestra el género y el año. El primer escaneo tras la actualización vuelve a leer los FLAC una vez para reconocer varios campos `GENRE`.
+
 ## Cuentas y segundo factor
 
 [Ver la pantalla de acceso](docs/acceso.png) · [Ver el menú del perfil](docs/perfil.png)
 
-Si ya usas la 0.6.0, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
+Si ya usas la 0.6.0 o la 0.7.0, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
 
 1. Al actualizar desde una versión anterior a la 0.6.0, respalda `/data` con Surko detenido. La migración asigna los favoritos, listas y dispositivos anteriores al primer administrador y retira el archivo de acceso compartido. Conserva el archivo hasta que la migración termine para mantener las credenciales de los dispositivos.
 2. Con el contenedor en marcha, ejecuta `docker exec surko surko setup` en la terminal de Unraid. Pega el código en la web y crea tu administrador. El código dura 15 minutos y se usa una vez. Si ejecutas el binario directamente, usa `surko setup` con el mismo `SURKO_DATA`.
@@ -52,7 +68,7 @@ Esta variante requiere HTTPS y rechaza las redirecciones y las páginas HTML de 
 
 [Ver el formulario de conexión](docs/dispositivo.png)
 
-**Alcance de la API.** Surko ofrece un subconjunto de lectura de Subsonic 1.16.1, con las extensiones OpenSubsonic `formPost`, `apiKeyAuthentication` y `songLyrics` v1. Admite GET y POST de formulario, JSON y XML, métodos con o sin `.view`, autenticación por clave API o por token y sal, y la opción heredada de contraseña. Permite buscar y recorrer el catálogo por páginas, consultar favoritos y listas, obtener portadas, reproducir y descargar originales. Las listas y los favoritos se modifican desde la web. `getLyricsBySongId` entrega las letras locales por línea sin consultar proveedores externos. Cada app decide qué funciones usa. La integración Navidrome de ReChord Navi 1.21.1 consulta el catálogo y el audio. No solicita las letras a Surko.
+**Alcance de la API.** Surko ofrece un subconjunto de Subsonic 1.16.1, con las extensiones OpenSubsonic `formPost`, `apiKeyAuthentication` y `songLyrics` v1. Admite GET y POST de formulario, JSON y XML, métodos con o sin `.view`, autenticación por clave API o por token y sal, y la opción heredada de contraseña. Permite buscar y recorrer el catálogo por páginas, consultar favoritos y listas, obtener portadas, reproducir y descargar originales. Las listas y los favoritos se modifican desde la web. `getLyricsBySongId` entrega las letras locales por línea sin consultar proveedores externos. Cada app decide qué funciones usa. La integración Navidrome de ReChord Navi 1.21.1 consulta el catálogo y el audio. En la integración revisada no se encontraron solicitudes de letras, listas ni registro de escuchas a Surko.
 
 **ReChord con fuentes de complemento.** Si tu versión solo ofrece añadir una URL de fuente, elige **ReChord · URL de complemento** y usa una dirección HTTPS válida. Copia la URL privada en **Fuentes**. El complemento permite buscar y reproducir. Sus enlaces de audio y portada duran seis horas. El manifiesto contiene una credencial permanente hasta que la revoques.
 
@@ -83,7 +99,7 @@ Si la canción no aparece, revisa las etiquetas de artista y título, comprueba 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.7.0 .
+docker build -t surko:0.8.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

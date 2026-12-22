@@ -124,6 +124,7 @@ pub enum Selection<'a> {
     Search(&'a str),
     Album(&'a str, &'a str),
     Playlist(&'a str),
+    Smart,
     Favorites,
     Random,
 }
@@ -162,6 +163,10 @@ pub fn songs(
         Selection::Album(artist, title) => {
             criteria.push_str(" AND t.album_artist=? AND t.album=?");
             args.extend([artist.to_owned(), title.to_owned()]);
+        }
+        Selection::Smart => {
+            join = "JOIN temp.chosen ON pick=t.id";
+            order = "slot";
         }
         Selection::Playlist(name) => {
             join = "JOIN playlist_tracks p ON p.track_id=t.id";
@@ -271,4 +276,19 @@ pub fn playlists(
         )
     })?
     .collect()
+}
+
+pub fn smart_playlist(
+    db: &Connection,
+    owner: i64,
+    username: &str,
+    (kind, id, name): (crate::smart::List, &str, &str),
+) -> Result<Value> {
+    crate::smart::select(db, owner, kind)?;
+    db.query_row("SELECT count(*),coalesce(sum(duration),0),min(pick) FROM temp.chosen JOIN tracks ON tracks.id=pick", [], |row|{
+        let mut item=json!({"id":id,"name":name,"owner":username,"public":false,
+            "songCount":row.get::<_,i64>(0)?,"duration":row.get::<_,f64>(1)?.round() as i64});
+        if let Some(cover)=row.get::<_,Option<i64>>(2)? {item["coverArt"]=json!(cover.to_string());}
+        Ok(item)
+    })
 }

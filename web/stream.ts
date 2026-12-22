@@ -62,6 +62,7 @@ export class StreamPlayer extends Player {
   private release(element?: HTMLAudioElement) {
     if (!element) return
     element.onended = element.onerror = element.onloadedmetadata = null
+    element.ontimeupdate = null
     element.pause()
     element.removeAttribute('src')
     element.load()
@@ -126,6 +127,33 @@ export class StreamPlayer extends Player {
     audio.volume = this.volume
     this.attempted = false
     const track = this.track
+    const id = track.remote?.id
+    if (id) {
+      // Media ranges exclude skipped sections, including seeks near the end.
+      audio.ontimeupdate = () => {
+        if (
+          this.current !== audio ||
+          !isFinite(audio.duration) ||
+          audio.duration <= 0
+        )
+          return
+        const ranges = audio.played
+        let seconds = 0
+        for (let i = 0; i < ranges.length; i++)
+          seconds += ranges.end(i) - ranges.start(i)
+        if (seconds < Math.min(30, audio.duration / 2)) return
+        audio.ontimeupdate = null
+        api('tracks/' + id + '/played', {
+          method: 'POST',
+          keepalive: true,
+        }).catch(() => {
+          if (this.current === audio) {
+            this.message = 'No se pudo registrar esta escucha.'
+            this.redraw()
+          }
+        })
+      }
+    }
     const onMetadata = () => {
       if (isFinite(audio.duration) && audio.duration > 0)
         track.length = audio.duration

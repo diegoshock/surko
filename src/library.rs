@@ -43,6 +43,8 @@ pub struct Track {
     bits: Option<u8>,
     bitrate: Option<u32>,
     favorite: bool,
+    genre: Option<String>,
+    year: Option<u32>,
 }
 #[derive(Serialize)]
 pub struct Page {
@@ -79,6 +81,7 @@ pub struct Filter {
     album_artist: Option<String>,
     artist: Option<String>,
     playlist: Option<String>,
+    smart: Option<crate::smart::List>,
     view: View,
 }
 
@@ -135,6 +138,11 @@ impl Library {
             CREATE TABLE IF NOT EXISTS devices (
                 id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, base TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS listens (
+                owner INTEGER NOT NULL, track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+                first_play INTEGER NOT NULL, last_play INTEGER NOT NULL,
+                PRIMARY KEY(owner,track_id)
+            );
             CREATE INDEX IF NOT EXISTS play_order ON tracks(available,album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path);
         ")?;
         // Preserve track IDs, favorites and playlist entries on upgrades.
@@ -151,6 +159,15 @@ impl Library {
                 ALTER TABLE tracks ADD COLUMN genre TEXT;
                 ALTER TABLE tracks ADD COLUMN year INTEGER;
             ",
+            )?;
+            tx.commit()?;
+        }
+        // Earlier builds indexed just one GENRE value. Re-read existing FLACs
+        // once, preserving the ID associated with each path.
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))? < 1 {
+            let tx = db.transaction()?;
+            tx.execute_batch(
+                "UPDATE tracks SET channels=NULL WHERE format='FLAC'; PRAGMA user_version=1;",
             )?;
             tx.commit()?;
         }
@@ -311,6 +328,19 @@ impl Library {
             .unwrap_or(&artist);
         let search = normalize(&format!("{title} {artist} {album} {album_artist}"));
         let embedded = picture(&audio).is_some();
+        let genre = tag.and_then(|tag| {
+            let mut genres = Vec::new();
+            for value in tag
+                .get_strings(&ItemKey::Genre)
+                .flat_map(|v| v.split([';', '|']))
+                .map(str::trim)
+            {
+                if !value.is_empty() && !genres.contains(&value) {
+                    genres.push(value);
+                }
+            }
+            (!genres.is_empty()).then(|| genres.join("; "))
+        });
         db.prepare_cached("
             INSERT INTO tracks (path,size,modified,title,artist,album,album_artist,disc,number,duration,format,hz,bits,bitrate,search,embedded,channels,genre,year)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
@@ -324,17 +354,23 @@ impl Library {
              tag.and_then(|t|t.disk()).unwrap_or(1),tag.and_then(|t|t.track()).unwrap_or(0),
              seconds,extension(path).to_uppercase(),properties.sample_rate(),properties.bit_depth(),
              properties.audio_bitrate().or(properties.overall_bitrate()),search,embedded,
-             properties.channels().unwrap_or(0), tag.and_then(|t|t.genre()), tag.and_then(|t|t.year())])?;
+             properties.channels().unwrap_or(0), genre, tag.and_then(|t|t.year())])?;
         Ok(true)
     }
 
     pub fn page(&self, owner: i64, f: Filter) -> Result<Page> {
         let mut db = self.connect()?;
         let tx = db.transaction()?;
-        let criteria = " FROM tracks LEFT JOIN favorites f ON f.owner=?7 AND f.track_id=tracks.id WHERE available=1 AND instr(search,?1)>0 AND (f.track_id IS NOT NULL)>=?2
+        let selected = if let Some(kind) = f.smart {
+            crate::smart::select(&tx, owner, kind)?;
+            "JOIN temp.chosen ON pick=tracks.id"
+        } else {
+            ""
+        };
+        let criteria = format!(" FROM tracks {selected} LEFT JOIN favorites f ON f.owner=?7 AND f.track_id=tracks.id WHERE available=1 AND instr(search,?1)>0 AND (f.track_id IS NOT NULL)>=?2
                AND (?3 IS NULL OR album=?3) AND (?4 IS NULL OR album_artist=?4)
                AND (?5 IS NULL OR artist=?5)
-               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE owner=?7 AND name=?6))";
+               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE owner=?7 AND name=?6))");
         let q = normalize(f.q.trim());
         let (songs,albums,artists)=tx.query_row(&format!(
             "SELECT count(*),count(DISTINCT album_artist||char(0)||album),count(DISTINCT artist){criteria}"),
@@ -348,6 +384,7 @@ impl Library {
                 "GROUP BY album_artist,album ORDER BY album COLLATE NOCASE,album_artist COLLATE NOCASE",
             ),
             View::Recent => (albums, "GROUP BY album_artist,album ORDER BY max(id) DESC"),
+            View::Tracks if f.smart.is_some() => (songs, "ORDER BY slot"),
             View::Tracks if f.playlist.is_some() => (
                 songs,
                 "ORDER BY (SELECT position FROM playlist_tracks WHERE owner=?7 AND name=?6 AND track_id=tracks.id)",
@@ -357,7 +394,7 @@ impl Library {
                 "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
             ),
         };
-        let columns = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL";
+        let columns = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year";
         // SQLite takes bare columns from the row containing the single min/max.
         let representative = match f.view {
             View::Tracks => "",
@@ -393,6 +430,8 @@ impl Library {
                         bits: r.get(9)?,
                         bitrate: r.get(10)?,
                         favorite: r.get(11)?,
+                        genre: r.get(12)?,
+                        year: r.get(13)?,
                     })
                 },
             )?
