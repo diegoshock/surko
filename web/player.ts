@@ -21,7 +21,6 @@ export abstract class Player {
   abstract restart(change?: () => void): void
   abstract seek(time: number): void
   abstract select(index: number): void
-  abstract open(file: File): Promise<boolean>
   constructor(public redraw: () => void) {}
   get track() {
     return this.tracks[this.index]

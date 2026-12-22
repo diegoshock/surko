@@ -8,7 +8,7 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.8.0
+## Surko Web 0.8.1
 
 Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en monitores ultrapanorámicos. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
@@ -42,7 +42,7 @@ En **Biblioteca → Listas → Sin género** puedes revisar las pistas sin etiqu
 
 [Ver la pantalla de acceso](docs/acceso.png) · [Ver el menú del perfil](docs/perfil.png)
 
-Si ya usas la 0.6.0 o la 0.7.0, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
+Si ya usas la 0.6.0, 0.7.0 o 0.8.0, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
 
 1. Al actualizar desde una versión anterior a la 0.6.0, respalda `/data` con Surko detenido. La migración asigna los favoritos, listas y dispositivos anteriores al primer administrador y retira el archivo de acceso compartido. Conserva el archivo hasta que la migración termine para mantener las credenciales de los dispositivos.
 2. Con el contenedor en marcha, ejecuta `docker exec surko surko setup` en la terminal de Unraid. Pega el código en la web y crea tu administrador. El código dura 15 minutos y se usa una vez. Si ejecutas el binario directamente, usa `surko setup` con el mismo `SURKO_DATA`.
@@ -85,6 +85,14 @@ La consulta en línea es opcional. El NAS envía el título y el artista a [Lyri
 
 Si la canción no aparece, revisa las etiquetas de artista y título, comprueba que el contenedor tenga salida HTTPS y prueba la otra fuente. La disponibilidad y la precisión dependen de cada proveedor y de la edición del tema.
 
+## Archivos faltantes
+
+Como administrador, abre **Perfil → Quitar archivos faltantes → Reescanear y quitar faltantes**. Hace el mismo recorrido que **Biblioteca → Escanear** y muestra cuántas pistas se retiraron en el último escaneo. No hace falta ejecutar ambos.
+
+Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el catálogo de todas las cuentas. El escáner conserva las referencias necesarias para recuperar favoritos, listas e historial si los archivos vuelven a la misma ruta. Los originales del NAS permanecen intactos. Si el recorrido de carpetas falla, se cancela la limpieza de faltantes. Una carpeta montada pero vacía puede parecer una biblioteca vacía. Comprueba el montaje y vuelve a escanear cuando se recupere.
+
+[Ver el menú de perfil](docs/perfil.png) · [Ver el resultado del escaneo](docs/faltantes.png)
+
 ## Biblioteca y privacidad
 
 - Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. Protege `surko.sqlite3` y sus copias de seguridad, que contienen datos de cuentas y secretos de autenticación. Las sesiones web caducan a los siete días o al reiniciar el servidor.
@@ -93,13 +101,13 @@ Si la canción no aparece, revisa las etiquetas de artista y título, comprueba 
 - Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
-- **Música local** permite abrir un archivo del equipo sin enviarlo al NAS. El archivo permanece en la sesión de ese navegador.
+- En Docker la navegación ofrece **Inicio**, **Biblioteca** y **Buscar**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
 - **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra las contraseñas, códigos ni el audio. La transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.8.0 .
+docker build -t surko:0.8.1 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

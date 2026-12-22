@@ -14,12 +14,14 @@ import {
   Copy,
   KeyRound,
   LogOut,
+  FolderSync,
   Plus,
   ShieldCheck,
   Smartphone,
   Users,
   X,
 } from 'lucide-react'
+import { Maintenance, type LibraryScan } from './scan'
 import { Mark } from './art'
 import { Devices } from './devices'
 import { hosted } from './stream'
@@ -661,10 +663,16 @@ function Security() {
   )
 }
 
-export function Profile({ close }: { close: () => void }) {
+export function Profile({
+  close,
+  scan,
+}: {
+  close: () => void
+  scan: LibraryScan
+}) {
   const ctx = useAccount()
   const [section, open] = useState<
-    'profile' | 'users' | 'devices' | 'security'
+    'profile' | 'users' | 'devices' | 'security' | 'maintenance'
   >('profile')
   const [error, notify] = useState('')
   const back = () => open('profile')
@@ -708,10 +716,14 @@ export function Profile({ close }: { close: () => void }) {
                 ? user.username
                 : section === 'users'
                   ? 'Usuarios'
-                  : 'Seguridad'}
+                  : section === 'maintenance'
+                    ? 'Archivos faltantes'
+                    : 'Seguridad'}
             </h2>
           </div>
-          {section === 'users' ? (
+          {section === 'maintenance' && user.admin ? (
+            <Maintenance scan={scan} />
+          ) : section === 'users' ? (
             <UsersPanel />
           ) : section === 'security' ? (
             <Security />
@@ -737,6 +749,19 @@ export function Profile({ close }: { close: () => void }) {
                   <span>
                     <b>Usuarios</b>
                     <small>Crear y administrar cuentas</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              )}
+              {user.admin && (
+                <button
+                  className="device-link"
+                  onClick={() => open('maintenance')}
+                >
+                  <FolderSync />
+                  <span>
+                    <b>Quitar archivos faltantes</b>
+                    <small>Reescanear la biblioteca del NAS</small>
                   </span>
                   <ChevronRight />
                 </button>

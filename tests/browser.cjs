@@ -26,6 +26,24 @@ async function run(browser) {
   await page.getByLabel('Usuario', { exact: true }).fill('admin')
   await page.getByLabel('Contraseña', { exact: true }).fill(key)
   await btn('Entrar').click()
+  await btn('Perfil').click()
+  assert.deepEqual(
+    (await page.locator('nav button').allTextContents()).map((t) => t.trim()),
+    ['Inicio', 'Biblioteca', 'Buscar'],
+  )
+  assert.equal(await page.locator('input[type=file]').count(), 0)
+  await page.getByRole('button', { name: /Quitar archivos faltantes/ }).click()
+  await page.setViewportSize({ width: 320, height: 680 })
+  const panel = page.locator('dialog[open]')
+  assert.ok(await panel.evaluate((d) => d.scrollWidth <= d.clientWidth + 1))
+  const scan = page.waitForResponse((r) => r.url().endsWith('/api/scan'))
+  await btn('Reescanear y quitar faltantes').click()
+  assert.equal((await scan).status(), 202)
+  await panel
+    .getByText('No se encontraron nuevos archivos faltantes.')
+    .waitFor()
+  await btn('Cerrar').click()
+  await page.setViewportSize({ width: 1366, height: 860 })
   await btn('Temas').click()
   for (const name of [
     'Negro',

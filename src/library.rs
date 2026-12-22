@@ -25,6 +25,7 @@ pub struct Status {
     pub(crate) visited: u64,
     updated: u64,
     skipped: u64,
+    missing: usize,
     pub failed: bool,
     pub revision: u64,
 }
@@ -143,6 +144,7 @@ impl Library {
                 first_play INTEGER NOT NULL, last_play INTEGER NOT NULL,
                 PRIMARY KEY(owner,track_id)
             );
+            CREATE INDEX IF NOT EXISTS listens_by_track ON listens(track_id);
             CREATE INDEX IF NOT EXISTS play_order ON tracks(available,album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path);
         ")?;
         // Preserve track IDs, favorites and playlist entries on upgrades.
@@ -230,7 +232,7 @@ impl Library {
     }
 
     fn scan(&self) -> Result<()> {
-        let db = self.connect()?;
+        let mut db = self.connect()?;
         db.execute_batch("CREATE TEMP TABLE seen(path TEXT PRIMARY KEY);")?;
         let mut complete = true;
         let entries = WalkDir::new(&self.music)
@@ -273,11 +275,23 @@ impl Library {
                 }
             }
         }
-        // A failed traversal must not unlist entire directories. Keep favorites
-        // as tombstones when media is offline, keyed by relative path.
+        // Only a complete walk can establish that a path is absent. Keep IDs
+        // with account data so a remounted disk can restore the same tracks.
         if complete {
-            db.execute("UPDATE tracks SET available=0 WHERE available=1 AND path NOT IN (SELECT path FROM seen)",[])?;
-            db.execute("DELETE FROM tracks WHERE available=0 AND NOT EXISTS (SELECT 1 FROM favorites WHERE track_id=tracks.id) AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id=tracks.id)", [])?;
+            let tx = db.transaction()?;
+            let missing = tx.execute(
+                "UPDATE tracks SET available=0 WHERE available=1 AND path NOT IN (SELECT path FROM seen)",
+                [],
+            )?;
+            tx.execute(
+                "DELETE FROM tracks WHERE available=0
+                 AND NOT EXISTS (SELECT 1 FROM favorites WHERE track_id=tracks.id)
+                 AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id=tracks.id)
+                 AND NOT EXISTS (SELECT 1 FROM listens WHERE track_id=tracks.id)",
+                [],
+            )?;
+            tx.commit()?;
+            self.status.lock().unwrap().missing = missing;
         } else {
             self.status.lock().unwrap().failed = true;
         }

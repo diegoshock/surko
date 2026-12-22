@@ -38,7 +38,6 @@ const idle: Track = {
 export class StreamPlayer extends Player {
   private current?: HTMLAudioElement
   private incoming?: HTMLAudioElement
-  private localURL?: string
   private fadeTimer?: number
   private attempted = false
   private get following() {
@@ -115,9 +114,7 @@ export class StreamPlayer extends Player {
   }
   private makeAudio(track: Track) {
     const audio = new Audio()
-    audio.src = track.remote
-      ? '/api/tracks/' + track.remote.id + '/audio'
-      : this.localURL!
+    audio.src = '/api/tracks/' + track.remote!.id + '/audio'
     audio.volume = this.volume
     audio.playbackRate = this.rate
     return audio
@@ -244,30 +241,10 @@ export class StreamPlayer extends Player {
   queue(tracks: Track[], index: number) {
     this.tracks = tracks
     this.select(index)
-    if (this.localURL) URL.revokeObjectURL(this.localURL)
-    this.localURL = undefined
-  }
-  async open(file: File) {
-    if (this.localURL) URL.revokeObjectURL(this.localURL)
-    this.localURL = URL.createObjectURL(file)
-    this.tracks = [
-      {
-        file,
-        title: file.name,
-        artist: 'Este dispositivo',
-        album: 'Archivo local',
-        length: 1,
-        art: 1,
-        lyrics: [],
-      },
-    ]
-    this.select(0)
-    return true
   }
   dispose() {
     window.clearTimeout(this.timer)
     this.pause()
     this.release(this.current)
-    if (this.localURL) URL.revokeObjectURL(this.localURL)
   }
 }

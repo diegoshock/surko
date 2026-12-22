@@ -50,6 +50,7 @@ import {
 } from 'lucide-react'
 import { AccessGate, Profile, useAccount } from './accounts'
 import { Mark, Artwork, sampleColors } from './art'
+import { useLibraryScan } from './scan'
 import { useTheme } from './themes'
 import { themes } from './music'
 import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
@@ -480,10 +481,8 @@ function Signal({ p }: { p: Player }) {
       AudioWaveform,
       hosted ? 'Transferencia' : 'Procesamiento',
       hosted
-        ? t.file
-          ? 'Archivo local'
-          : 'Original · HTTP Range' +
-            (t.remote?.bitrate ? ' · ' + t.remote.bitrate + ' kbps' : '')
+        ? 'Original · HTTP Range' +
+          (t.remote?.bitrate ? ' · ' + t.remote.bitrate + ' kbps' : '')
         : khz(t.buffer!.sampleRate) +
           ' · Float32 · ' +
           t.buffer!.numberOfChannels +
@@ -615,6 +614,8 @@ function App() {
     remember(onlineKey, String(enabled))
   }
   const profile = useRef<HTMLDialogElement>(null)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const scan = useLibraryScan(hosted && (!playing || profileOpen))
   const [profileId, resetProfile] = useReducer((n) => n + 1, 0)
   useEffect(() => {
     const change = () => setFull(!!document.fullscreenElement)
@@ -754,10 +755,12 @@ function App() {
               <Library />
               Biblioteca
             </button>
-            <button onClick={open}>
-              <Music2 />
-              Música local
-            </button>
+            {!hosted && (
+              <button onClick={open}>
+                <Music2 />
+                Música local
+              </button>
+            )}
             <button
               aria-current={page === 'search' ? 'page' : undefined}
               onClick={() => {
@@ -776,7 +779,13 @@ function App() {
             <Tool label="Ajustes de reproducción" onClick={settings}>
               <SlidersHorizontal />
             </Tool>
-            <Tool label="Perfil" onClick={() => profile.current!.showModal()}>
+            <Tool
+              label="Perfil"
+              onClick={() => {
+                setProfileOpen(true)
+                profile.current!.showModal()
+              }}
+            >
               <UserRound />
             </Tool>
           </div>
@@ -786,28 +795,38 @@ function App() {
         ref={profile}
         aria-label="Perfil"
         className="profile"
-        onClose={resetProfile}
-      >
-        <Profile key={profileId} close={() => profile.current?.close()} />
-      </dialog>
-      <input
-        hidden
-        type="file"
-        accept="audio/*,.flac,.m4a,.opus"
-        ref={file}
-        onChange={async (e) => {
-          const f = e.target.files?.[0]
-          e.target.value = ''
-          if (f && (await p.open(f))) {
-            like(hosted ? [] : liked.filter((i) => i !== 4))
-            navigate('playing')
-            setTab(2)
-          }
+        onClose={() => {
+          setProfileOpen(false)
+          resetProfile()
         }}
-      />
+      >
+        <Profile
+          scan={scan}
+          key={profileId}
+          close={() => profile.current?.close()}
+        />
+      </dialog>
+      {p instanceof DemoPlayer && (
+        <input
+          hidden
+          type="file"
+          accept="audio/*,.flac,.m4a,.opus"
+          ref={file}
+          onChange={async (e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f && (await p.open(f))) {
+              like(liked.filter((i) => i !== 4))
+              navigate('playing')
+              setTab(2)
+            }
+          }}
+        />
+      )}
       <main>
         {page === 'home' && (
           <Home
+            scan={scan}
             p={p}
             library={() => navigate('library')}
             now={() => navigate('playing')}
@@ -816,6 +835,7 @@ function App() {
         {server && (
           <div className="browser" hidden={!browsing}>
             <Catalog
+              scan={scan}
               p={server}
               visible={browsing}
               searching={page === 'search'}
@@ -830,10 +850,7 @@ function App() {
           <section className="empty">
             <Disc3 />
             <h2>Elige tu primera pista</h2>
-            <p>
-              Reproduce una canción de tu biblioteca o abre un archivo de este
-              dispositivo.
-            </p>
+            <p>Reproduce una canción de tu biblioteca.</p>
             <button className="action" onClick={() => navigate('library')}>
               Ver biblioteca
             </button>

@@ -96,14 +96,35 @@ try:
     extra_id = max(t["id"] for t in get("tracks")["items"])
     extra.touch()
     assert scan()["updated"] == 1
+    # Preserve even a listen-only track when a mount disappears.
+    request("POST", f"tracks/{extra_id}/played", 204)
+    extra.unlink()
+    assert scan()["missing"] == 1
+    assert scan()["missing"] == 0
+    assert get("tracks")["total"] == 7
+    extra.write_bytes(original)
+    assert scan()["updated"] == 1
+    assert extra_id in [t["id"] for t in get("tracks")["items"]]
+    request("PUT", f"tracks/{extra_id}/favorite", 204, True)
+    request("PUT", f"tracks/{extra_id}/playlists", 204, dict(name="Temporal", add=True))
     extra.unlink()
     extra.symlink_to(file)
     request("GET",f"tracks/{extra_id}/audio",404)
-    scan()
+    assert scan()["missing"] == 1
     assert get("tracks")["total"] == 7
     assert get("tracks?q=donde")["items"][0]["favorite"]
+    assert get("tracks?playlist=Temporal")["total"] == 0
+    extra.unlink()
+    extra.write_bytes(original)
+    assert scan()["missing"] == 0
+    restored = get("tracks?playlist=Temporal")["items"][0]
+    assert restored["id"] == extra_id and restored["favorite"]
+    assert extra.read_bytes() == original
+    request("PUT", f"tracks/{extra_id}/playlists", 204, dict(name="Temporal", add=False))
+    request("PUT", f"tracks/{extra_id}/favorite", 204, False)
 finally:
     extra.unlink(missing_ok=True)
+    scan()
 request("POST","logout",204)
 request("GET",url,401)
 print("OK — acceso, campos, favoritos, búsqueda, rangos, cambios, enlaces y cierre de sesión")

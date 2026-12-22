@@ -2714,3 +2714,29 @@ dialog,
     font-size: 12px;
   }
 }
+
+.scan-result {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 16px;
+  margin-top: 18px;
+}
+.scan-result b {
+  color: var(--accent);
+}
+.scan-result p {
+  font-size: 13px;
+  margin-top: 5px;
+}
+.maintenance .action {
+  width: 100%;
+  padding-inline: 10px;
+}
+.maintenance .action:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.maintenance .action:disabled svg {
+  animation: spin 2s linear infinite;
+}

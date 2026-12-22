@@ -14,6 +14,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { type LibraryScan, missingText } from './scan'
 import { SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
 import { useAccount } from './accounts'
@@ -28,14 +29,6 @@ interface Page {
   total: number
   albums: number
   artists: number
-}
-interface Status {
-  busy: boolean
-  visited: number
-  updated: number
-  skipped: number
-  failed: boolean
-  revision: number
 }
 const formatTime = (seconds: number) =>
   Math.floor(seconds / 60) +
@@ -174,42 +167,32 @@ export function Home({
   p,
   now,
   library,
+  scan,
 }: {
+  scan: LibraryScan
   p: Player
   now: () => void
   library: () => void
 }) {
   const [recent, show] = useState<Track[]>(hosted ? [] : p.tracks)
-  const [busy, scan] = useState(hosted)
   const [failed, fail] = useState(false)
+  const busy = scan.busy
   useEffect(() => {
     if (!hosted) return
     const ac = new AbortController()
     const { signal } = ac
-    let timer: number
-    async function load() {
-      try {
-        const status: Status = await (await api('status', { signal })).json()
-        const data: Page = await (
-          await api('tracks?view=recent', { signal })
-        ).json()
+    api('tracks?view=recent', { signal })
+      .then((r) => r.json())
+      .then((data: Page) => {
         if (signal.aborted) return
         show(data.items.slice(0, 13).map(fromRow))
-        scan(status.busy)
-        if (status.busy) timer = window.setTimeout(load, 1800)
-      } catch {
-        if (!signal.aborted) {
-          scan(false)
-          fail(true)
-        }
-      }
-    }
-    load()
-    return () => {
-      ac.abort()
-      clearTimeout(timer)
-    }
-  }, [])
+        fail(false)
+      })
+      .catch(() => {
+        if (!signal.aborted) fail(true)
+      })
+    return () => ac.abort()
+  }, [scan.info?.revision, scan.info?.busy])
   async function play(t: Track) {
     if (t === p.track && p.tracks.length) {
       if (!p.playing) void p.play()
@@ -279,7 +262,7 @@ export function Home({
           <p>
             {busy
               ? 'Cuando termine el escaneo aparecerán tus álbumes.'
-              : 'Revisa la ruta de /music en Unraid o abre un archivo desde Música local.'}
+              : 'Revisa la ruta de /music en Unraid y vuelve a escanear la biblioteca.'}
           </p>
           <button className="action" onClick={library}>
             Abrir biblioteca
@@ -309,7 +292,9 @@ export function Catalog({
   now,
   visible,
   searching,
+  scan,
 }: {
+  scan: LibraryScan
   p: StreamPlayer
   now: () => void
   visible: boolean
@@ -327,36 +312,12 @@ export function Catalog({
   const [favorites, filter] = useState(false)
   const [offset, go] = useState(0)
   const [album, focus] = useState<Track>()
-  const [info, update] = useState<Status>()
+  const { info, busy, rescan } = scan
   const [results, show] = useState<Page>()
   const [songs, setSongs] = useState<Track[]>([])
   const [load, refresh] = useState(0)
   const [error, notify] = useState('')
   const [pending, wait] = useState(true)
-  const [scanning, scan] = useState(false)
-  const [scanID, reset] = useState(0)
-  useEffect(() => {
-    if (!visible) return
-    let stopped = false,
-      timer: number
-    async function poll() {
-      let delay = 15000
-      try {
-        const status: Status = await (await api('status')).json()
-        if (stopped) return
-        update(status)
-        if (status.busy) delay = 1200
-      } catch {
-        if (!stopped) notify('Se perdió la conexión con el servidor.')
-      }
-      if (!stopped) timer = window.setTimeout(poll, delay)
-    }
-    poll()
-    return () => {
-      stopped = true
-      window.clearTimeout(timer)
-    }
-  }, [scanID, visible])
   function browse(next: typeof view) {
     focus(undefined)
     setArtist(undefined)
@@ -440,20 +401,6 @@ export function Catalog({
     info?.busy,
   ])
   if (!visible) return null
-  const busy = info?.busy || scanning
-  const rescan = async () => {
-    scan(true)
-    try {
-      await api('scan', { method: 'POST' })
-      reset((n) => n + 1)
-    } catch (err) {
-      if ((err as Error).message !== '409')
-        notify('No se pudo iniciar el escaneo.')
-      reset((n) => n + 1)
-    } finally {
-      scan(false)
-    }
-  }
   const play = (i: number) => {
     p.queue(songs, i)
     now()
@@ -500,20 +447,23 @@ export function Catalog({
           </button>
         )}
       </div>
-      {info && (busy || info.skipped > 0 || info.failed) && (
-        <p className="report" role="status">
-          {info.failed
-            ? 'Escaneo incompleto. Revisa los permisos y el registro. '
-            : ''}
-          {busy ? info.visited + ' archivos revisados. ' : ''}
-          {info.skipped
-            ? (info.skipped === 1
-                ? 'Se omitió un elemento.'
-                : 'Se omitieron ' + info.skipped + ' elementos.') +
-              ' Consulta el registro del contenedor.'
-            : ''}
-        </p>
-      )}
+      {scan.error && <p role="alert">{scan.error}</p>}
+      {info &&
+        (busy || info.skipped > 0 || info.failed || info.missing > 0) && (
+          <p className="report" role="status">
+            {info.failed
+              ? 'Escaneo incompleto. Revisa los permisos y el registro. '
+              : ''}
+            {busy ? info.visited + ' archivos revisados. ' : ''}
+            {!busy && info.missing > 0 ? missingText(info.missing) + ' ' : ''}
+            {info.skipped
+              ? (info.skipped === 1
+                  ? 'Se omitió un elemento.'
+                  : 'Se omitieron ' + info.skipped + ' elementos.') +
+                ' Consulta el registro del contenedor.'
+              : ''}
+          </p>
+        )}
       <div className="segments">
         {(
           [
