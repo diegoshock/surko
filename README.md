@@ -8,19 +8,27 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.6.0
+## Surko Web 0.7.0
 
 Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en monitores ultrapanorámicos. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
 **Inicio** muestra los álbumes añadidos recientemente. Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
 
-**Ahora suena** adopta los colores de la portada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
+**Temas** se abre con la paleta de la barra superior. Elige negro, rojo crimson, azul eléctrico, verde teal, dorado o morado. La opción inicial **Según la portada** sigue los colores de cada álbum. Surko guarda la elección en tu cuenta. En la demo HTML se guarda en el navegador.
+
+**Biblioteca → Listas → Crear lista** genera una selección de hasta 60 pistas de toda la biblioteca del servidor. Puedes filtrar por género, incluir solo tus favoritos o elegir **Sin género** para las pistas sin etiqueta. **Variar artistas** elige una canción de cada artista antes de repetir. Revisa la duración, quita pistas o pulsa **Volver a mezclar**. Al guardar, la lista conserva ese orden y se puede editar como cualquier otra. Si añades música al NAS, las listas guardadas se mantienen tal como las dejaste.
+
+[Ver temas](docs/temas.png) · [Ver el creador de listas](docs/mezclas.png)
+
+**Ahora suena** muestra la portada y la letra sincronizada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
 
 ## Cuentas y segundo factor
 
 [Ver la pantalla de acceso](docs/acceso.png) · [Ver el menú del perfil](docs/perfil.png)
 
-1. Al actualizar, respalda `/data` con Surko detenido. La migración asigna los favoritos, listas y dispositivos anteriores al primer administrador y retira el archivo de acceso compartido. Conserva el archivo hasta que la migración termine para mantener las credenciales de los dispositivos.
+Si ya usas la 0.6.0, conserva la plantilla y los volúmenes de Unraid. Tras actualizar, inicia sesión con tu cuenta habitual y salta al paso 3.
+
+1. Al actualizar desde una versión anterior a la 0.6.0, respalda `/data` con Surko detenido. La migración asigna los favoritos, listas y dispositivos anteriores al primer administrador y retira el archivo de acceso compartido. Conserva el archivo hasta que la migración termine para mantener las credenciales de los dispositivos.
 2. Con el contenedor en marcha, ejecuta `docker exec surko surko setup` en la terminal de Unraid. Pega el código en la web y crea tu administrador. El código dura 15 minutos y se usa una vez. Si ejecutas el binario directamente, usa `surko setup` con el mismo `SURKO_DATA`.
 3. En **Perfil → Usuarios → Añadir usuario**, crea cuentas que comparten la biblioteca musical. Las listas, favoritos y accesos de dispositivos pertenecen a cada cuenta. Solo los administradores pueden gestionar usuarios y escanear la biblioteca. Suspender una cuenta cierra sus sesiones e impide nuevas solicitudes de sus dispositivos hasta reactivarla.
 4. En **Perfil → Seguridad → Activar 2FA**, escanea el QR con una app TOTP o escribe la clave manual. Confirma con tu contraseña y el código de seis dígitos. Guarda los ocho códigos de recuperación fuera del servidor. Cada código se puede usar una sola vez. Cada usuario decide si activa el 2FA para la web. Los dispositivos Subsonic utilizan sus propias credenciales revocables.
@@ -75,7 +83,7 @@ Si la canción no aparece, revisa las etiquetas de artista y título, comprueba 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.6.0 .
+docker build -t surko:0.7.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

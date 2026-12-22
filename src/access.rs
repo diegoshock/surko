@@ -144,6 +144,11 @@ impl Access {
                 }
             }
         }
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS appearance (
+            owner INTEGER PRIMARY KEY, theme TEXT NOT NULL
+        )",
+        )?;
         let key = tx.query_row("SELECT signing_key FROM installation", [], |r| r.get(0))?;
         tx.execute("DELETE FROM sessions", [])?;
         tx.commit()?;
@@ -233,6 +238,8 @@ pub struct User {
     pub admin: bool,
     two_factor: bool,
     enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme: Option<String>,
     #[serde(skip)]
     session: Vec<u8>,
 }
@@ -244,6 +251,7 @@ impl User {
             admin: r.get(2)?,
             two_factor: r.get(3)?,
             enabled: r.get(4)?,
+            theme: None,
             session: vec![],
         })
     }
@@ -318,7 +326,15 @@ pub async fn status(State(app): State<App>, headers: HeaderMap) -> HttpResult<Js
     let key = cookie(&headers);
     execute(app, move |db, _| {
         let setup = !db.prepare("SELECT 1 FROM users")?.exists([])?;
-        Ok(Json(json!({"setup":setup,"user":session(db,key)?})))
+        let mut user = session(db, key)?;
+        if let Some(u) = &mut user {
+            u.theme = db
+                .query_row("SELECT theme FROM appearance WHERE owner=?", [u.id], |r| {
+                    r.get(0)
+                })
+                .optional()?;
+        }
+        Ok(Json(json!({"setup":setup,"user":user})))
     })
     .await
 }
@@ -732,4 +748,26 @@ fn change_security(
     tx.execute("DELETE FROM local_codes WHERE owner=?", [user.id])?;
     tx.commit()?;
     Ok(Json(result))
+}
+
+pub async fn theme(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Json(name): Json<String>,
+) -> HttpResult<StatusCode> {
+    if !matches!(
+        name.as_str(),
+        "auto" | "black" | "crimson" | "electric" | "teal" | "gold" | "purple"
+    ) {
+        return Err(INVALID);
+    }
+    execute(app, move |db, _| {
+        db.execute(
+            "INSERT INTO appearance(owner,theme) VALUES(?,?)
+                    ON CONFLICT(owner) DO UPDATE SET theme=excluded.theme",
+            params![user.id, name],
+        )?;
+        Ok(NO_CONTENT)
+    })
+    .await
 }

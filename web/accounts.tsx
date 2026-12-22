@@ -27,6 +27,7 @@ import { hosted } from './stream'
 type User = {
   id: number
   username: string
+  theme?: string
   admin: boolean
   enabled: boolean
   two_factor: boolean

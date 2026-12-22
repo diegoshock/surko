@@ -1,4 +1,4 @@
-import { memo, useId } from 'react'
+import { memo, useId, useState } from 'react'
 import { themes } from './music'
 
 export function Mark() {
@@ -142,4 +142,53 @@ export const Cover = memo(function Cover({
       )}
     </svg>
   )
+})
+
+// Sample a small copy on-device and preserve enough contrast on the dark UI.
+export function sampleColors(image: HTMLImageElement, id: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 20
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(image, 0, 0, 20, 20)
+  const pixels = ctx.getImageData(0, 0, 20, 20).data
+  const rgb = [0, 0, 0]
+  let weights = 0
+  for (let i = 0; i < pixels.length; i += 4) {
+    const [r, g, b, a] = pixels.subarray(i, i + 4)
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b)
+    const weight = a * chroma * chroma
+    weights += weight
+    for (let c = 0; c < 3; c++) rgb[c] += weight * pixels[i + c]
+  }
+  if (!weights) return undefined
+  const sky = rgb.map((v) => Math.round(v / weights))
+  const accent = sky.map((v) => Math.round(128 + v * 0.495))
+  return {
+    id,
+    sky: 'rgb(' + sky.join(',') + ')',
+    accent: 'rgb(' + accent.join(',') + ')',
+  }
+}
+export const Artwork = memo(function Artwork({
+  t,
+  small = false,
+  palette,
+}: {
+  t: { art: number; remote?: { id: number } }
+  small?: boolean
+  palette?: (colors: ReturnType<typeof sampleColors>) => void
+}) {
+  const [missing, setMissing] = useState<number>()
+  if (t.remote && missing !== t.remote.id)
+    return (
+      <img
+        onLoad={(e) => palette?.(sampleColors(e.currentTarget, t.remote!.id))}
+        alt=""
+        className="art"
+        loading={small ? 'lazy' : 'eager'}
+        src={'/api/tracks/' + t.remote.id + '/cover'}
+        onError={() => setMissing(t.remote!.id)}
+      />
+    )
+  return <Cover art={t.art} small={small} />
 })

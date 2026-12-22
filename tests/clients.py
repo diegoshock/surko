@@ -188,6 +188,19 @@ try:
         os.link(source, file)
         created.append(file)
     scan()
+    # A full preview of the indexed catalog, including results past the first page.
+    criteria = dict(limit=60, genre="Rock", favorites=False, variety=True)
+    picks = web("mixes/preview", "POST", criteria)
+    assert len(picks) == 60 and len({p["id"] for p in picks}) == 60
+    assert len({p["artist"] for p in picks[:2]}) == 2
+    ids = [p["id"] for p in picks[:5]]
+    mix = "Mezcla " + secrets.token_hex(3)
+    web("playlists", "POST", dict(name=mix, ids=ids), 201)
+    playlist = next(p for p in call("getPlaylists")["playlists"]["playlist"] if p["name"] == mix)
+    entries = call("getPlaylist", id=playlist["id"])["playlist"]["entry"]
+    assert [int(song["id"]) for song in entries] == ids
+    for entry in ids:
+        web(f"tracks/{entry}/playlists", "PUT", dict(name=mix, add=False), 204)
     for use_key in [False, True]:
         metadata("ping", use_key)
         args = dict(query="", artistCount=0, albumCount=0, songCount=500)

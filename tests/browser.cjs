@@ -26,6 +26,57 @@ async function run(browser) {
   await page.getByLabel('Usuario', { exact: true }).fill('admin')
   await page.getByLabel('Contraseña', { exact: true }).fill(key)
   await btn('Entrar').click()
+  await btn('Temas').click()
+  for (const name of [
+    'Negro',
+    'Rojo crimson',
+    'Azul eléctrico',
+    'Verde teal',
+    'Dorado',
+    'Morado',
+  ]) {
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith('/api/theme') && r.ok(),
+    )
+    await btn(name).click()
+    await saved
+    assert.equal(await btn(name).getAttribute('aria-pressed'), 'true')
+  }
+  await page.reload()
+  await page.locator('.app[data-theme="purple"]').waitFor()
+  await btn('Temas').click()
+  await page.setViewportSize({ width: 320, height: 700 })
+  assert.ok(
+    await page
+      .locator('.themes')
+      .evaluate((d) => d.scrollWidth <= d.clientWidth + 1),
+  )
+  await page.getByRole('button', { name: /Según la portada/ }).click()
+  await page.locator('.app[data-theme="auto"]').waitFor()
+  await btn('Cerrar').click()
+  await btn('Biblioteca').click()
+  await btn('Listas').click()
+  await btn('Crear lista').click()
+  await page.getByRole('combobox', { name: 'Género' }).selectOption('gRock')
+  const picks = page.locator('.mix-preview li b')
+  await page.waitForFunction(
+    () => document.querySelectorAll('.mix-preview li').length === 3,
+  )
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320)
+  await page.locator('.mix-preview li button').first().click()
+  const titles = await picks.allTextContents()
+  assert.equal(titles.length, 2)
+  const name = 'Rock ' + Date.now()
+  await page.getByLabel('Nombre de la lista').fill(name)
+  await btn('Guardar lista').click()
+  await page.getByRole('heading', { name, exact: true }).waitFor()
+  await page.locator('.track-row .song b').nth(1).waitFor()
+  assert.deepEqual(
+    await page.locator('.track-row .song b').allTextContents(),
+    titles,
+  )
+  await page.setViewportSize({ width: 1366, height: 860 })
+  await page.reload()
   await btn('Biblioteca').click()
   const rows = page.locator('.track-row .song')
   await rows.first().waitFor()

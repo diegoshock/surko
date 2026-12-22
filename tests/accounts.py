@@ -93,6 +93,37 @@ for client, song in [(admin, track), (second, other_track)]:
     assert [t["id"] for t in client.request("tracks?playlist=" + playlist)["items"]] == [song]
 assert not second.request("tracks?q=donde")["items"][0]["favorite"]
 assert not admin.request("tracks?q=gravedad")["items"][0]["favorite"]
+# Theme preferences and generated playlists belong to the current account.
+anonymous.request("theme", "black", 401, "PUT")
+anonymous.request("mixes/genres", status=401)
+before = admin.request("auth")["user"].get("theme")
+second.request("theme", "electric", 204, "PUT")
+second.request("theme", "unknown", 400, "PUT")
+assert second.request("auth")["user"]["theme"] == "electric"
+assert admin.request("auth")["user"].get("theme") == before
+genres = {g["name"]: g["count"] for g in admin.request("mixes/genres")}
+assert genres["Rock"] == 3 and genres[""] == 1, genres
+criteria = dict(genre=None, limit=60, favorites=False, variety=True)
+preview = admin.request("mixes/preview", criteria)
+assert len(preview) == 7 and len(set(t["artist"] for t in preview[:4])) == 4
+assert len(admin.request("mixes/preview", dict(criteria, genre="rock"))) == 3
+assert len(admin.request("mixes/preview", dict(criteria, genre=""))) == 1
+assert len(admin.request("mixes/preview", dict(criteria, variety=False, limit=2))) == 2
+admin.request("mixes/preview", dict(criteria, limit=61), 400)
+for client, song in [(admin, track), (second, other_track)]:
+    assert [t["id"] for t in client.request("mixes/preview", dict(criteria, favorites=True))] == [song]
+mix = "mix-" + playlist
+ids = [t["id"] for t in preview[1:]]
+admin.request("playlists", dict(name=mix, ids=[track, track]), 400)
+admin.request("playlists", dict(name=mix, ids=[track, 999999999]), 422)
+admin.request("playlists", dict(name=mix, ids=ids), 201)
+admin.request("playlists", dict(name=mix.upper(), ids=[track]), 409)
+assert not second.request("tracks?playlist=" + mix)["items"]
+second.request("playlists", dict(name=mix, ids=[other_track]), 201)
+for client, songs in [(admin, ids), (second, [other_track])]:
+    assert [t["id"] for t in client.request("tracks?playlist=" + mix)["items"]] == songs
+    for song in songs:
+        client.request(f"tracks/{song}/playlists", dict(name=mix, add=False), 204, "PUT")
 pair = second.request("devices", dict(kind="apikey", label="ReChord", base="https://music.example.org"))
 device = pair["device"]["id"]
 assert all(d["id"] != device for d in admin.request("devices"))

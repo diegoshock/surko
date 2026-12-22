@@ -12,12 +12,15 @@ export async function api(path: string, init?: RequestInit) {
 
 export type Row = Metadata &
   Pick<Track, 'title' | 'artist' | 'album' | 'length'>
-export function fromRow(row: Row): Track {
-  const { title, artist, album, length, ...remote } = row
-  const art = Array.from(album + row.album_artist).reduce(
+export function albumArt(album: string, artist: string) {
+  return Array.from(album + artist).reduce(
     (n, c) => (31 * n + c.charCodeAt(0)) % 4,
     0,
   )
+}
+export function fromRow(row: Row): Track {
+  const { title, artist, album, length, ...remote } = row
+  const art = albumArt(album, row.album_artist)
   return { title, artist, album, length, art, remote, lyrics: [] }
 }
 

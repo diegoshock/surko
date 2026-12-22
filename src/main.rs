@@ -1,6 +1,7 @@
 mod access;
 mod clients;
 mod library;
+mod mixes;
 mod online;
 use access::{Access, User};
 use anyhow::{Context, ensure};
@@ -213,6 +214,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let protected = Router::new()
         .route("/status", get(status))
+        .route("/theme", put(access::theme))
+        .route("/mixes/genres", get(mixes::genres))
+        .route("/mixes/preview", post(mixes::preview))
+        .route("/playlists", post(mixes::save))
         .route("/users", get(access::users).post(access::create))
         .route("/users/{id}", axum::routing::patch(access::enable))
         .route("/security/{action}", post(access::security))

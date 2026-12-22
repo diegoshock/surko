@@ -27,6 +27,8 @@ for i, (artist, album, title, ext) in enumerate(songs):
             f"sine=frequency={220+i*30}:duration=16:sample_rate=44100",
             "-metadata",f"title={title}","-metadata",f"album={album}",
             "-metadata",f"artist={artist}","-metadata",f"track={i+1}"]
+    if i < 6:
+        args += ["-metadata", "genre=" + ["Rock", "Rock", "Pop", "Rock", "Folk", "Electrónica"][i]]
     if ext == 'm4a':
         args += ['-c:a', 'alac']
     if ext == 'flac':

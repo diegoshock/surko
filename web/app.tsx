@@ -48,20 +48,13 @@ import {
   Headphones,
 } from 'lucide-react'
 import { AccessGate, Profile, useAccount } from './accounts'
-import { Mark } from './art'
+import { Mark, Artwork, sampleColors } from './art'
+import { useTheme } from './themes'
 import { themes } from './music'
 import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
 import { DemoPlayer, Player } from './player'
 import { StreamPlayer, hosted } from './stream'
-import {
-  sampleColors,
-  Catalog,
-  Home,
-  PlaylistPicker,
-  Artwork,
-  quality,
-  setFavorite,
-} from './catalog'
+import { Catalog, Home, PlaylistPicker, quality, setFavorite } from './catalog'
 
 const time = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
@@ -667,8 +660,9 @@ function App() {
   }>()
   const [base, shade] = themes[p.track.art]
   const matched = color && color.id === p.track.remote?.id
-  const accent = matched ? color.accent : base
-  const sky = matched ? color.sky : shade
+  const { current, picker } = useTheme()
+  const accent = current.accent || (matched ? color.accent : base)
+  const sky = current.sky || (matched ? color.sky : shade)
   useEffect(() => {
     if (!('mediaSession' in navigator) || !p.tracks.length) return
     const ms = navigator.mediaSession
@@ -719,6 +713,7 @@ function App() {
         (playing ? 'immersive ' : '') +
         (p.playing ? 'on' : '')
       }
+      data-theme={current.id}
       style={{ '--accent': accent, '--sky': sky } as CSSProperties}
     >
       {p.tracks.length > 0 && (
@@ -765,6 +760,7 @@ function App() {
             </button>
           </nav>
           <div className="prefs">
+            {picker}
             <Tool label="Ajustes de reproducción" onClick={settings}>
               <SlidersHorizontal />
             </Tool>
