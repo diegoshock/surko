@@ -8,13 +8,24 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.5.0
+## Surko Web 0.6.0
 
-El reproductor adapta sus dos columnas al ancho y al alto del navegador. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
+Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en monitores ultrapanorámicos. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
 **Inicio** muestra los álbumes añadidos recientemente. Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en orden o en aleatorio y filtrar los favoritos. Usa el menú de la canción para crear una lista o cambiar su contenido. Si quitas la última pista de una lista, la lista desaparece.
 
 **Ahora suena** adopta los colores de la portada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
+
+## Cuentas y segundo factor
+
+[Ver la pantalla de acceso](docs/acceso.png) · [Ver el menú del perfil](docs/perfil.png)
+
+1. Al actualizar, respalda `/data` con Surko detenido. La migración asigna los favoritos, listas y dispositivos anteriores al primer administrador y retira el archivo de acceso compartido. Conserva el archivo hasta que la migración termine para mantener las credenciales de los dispositivos.
+2. Con el contenedor en marcha, ejecuta `docker exec surko surko setup` en la terminal de Unraid. Pega el código en la web y crea tu administrador. El código dura 15 minutos y se usa una vez. Si ejecutas el binario directamente, usa `surko setup` con el mismo `SURKO_DATA`.
+3. En **Perfil → Usuarios → Añadir usuario**, crea cuentas que comparten la biblioteca musical. Las listas, favoritos y accesos de dispositivos pertenecen a cada cuenta. Solo los administradores pueden gestionar usuarios y escanear la biblioteca. Suspender una cuenta cierra sus sesiones e impide nuevas solicitudes de sus dispositivos hasta reactivarla.
+4. En **Perfil → Seguridad → Activar 2FA**, escanea el QR con una app TOTP o escribe la clave manual. Confirma con tu contraseña y el código de seis dígitos. Guarda los ocho códigos de recuperación fuera del servidor. Cada código se puede usar una sola vez. Cada usuario decide si activa el 2FA para la web. Los dispositivos Subsonic utilizan sus propias credenciales revocables.
+
+Las contraseñas requieren al menos 12 caracteres y se almacenan como hashes Argon2id con sal individual. El QR se genera en Surko. Si pierdes el teléfono, usa un código de recuperación junto a tu contraseña. Si perdiste ambos, consulta la [recuperación desde Unraid](unraid/LEEME.md#crear-el-primer-administrador).
 
 ## Conectar ReChord y clientes Subsonic
 
@@ -37,12 +48,12 @@ Esta variante requiere HTTPS y rechaza las redirecciones y las páginas HTML de 
 
 **ReChord con fuentes de complemento.** Si tu versión solo ofrece añadir una URL de fuente, elige **ReChord · URL de complemento** y usa una dirección HTTPS válida. Copia la URL privada en **Fuentes**. El complemento permite buscar y reproducir. Sus enlaces de audio y portada duran seis horas. El manifiesto contiene una credencial permanente hasta que la revoques.
 
-**Seguridad.** Cada dispositivo autorizado puede leer la biblioteca. Si pierdes el acceso o el teléfono, revócalo en **Dispositivos**. Se bloquearán nuevas peticiones, incluidas las que usen enlaces temporales. Los archivos ya descargados permanecen en el dispositivo. Reiniciar Surko conserva los accesos. Cambiar la clave web del servidor los invalida todos. Usa HTTPS o una red privada de confianza y evita registrar URL completas, parámetros o cabeceras privadas en el proxy.
+**Seguridad.** Cada dispositivo autorizado puede leer la biblioteca. Si pierdes el acceso o el teléfono, revócalo en **Dispositivos**. Se bloquearán nuevas peticiones, incluidas las que usen enlaces temporales. Los archivos ya descargados permanecen en el dispositivo. Reiniciar Surko conserva los accesos. Puedes revocarlos por separado. La recuperación de la cuenta desde la consola los invalida todos para ese usuario. Usa HTTPS o una red privada de confianza y evita registrar URL completas, parámetros o cabeceras privadas en el proxy.
 
 ## Letras sincronizadas
 
 1. Reproduce una canción de **Biblioteca** y abre **Letra**. Si hay un archivo local con tiempos, se utiliza primero.
-2. Si falta la letra local, pulsa **Activar letras en línea** una vez por navegador. También puedes activar o desactivar **Buscar letras en línea** en los ajustes de reproducción. No necesitas registrarte ni añadir claves en Unraid.
+2. Si falta la letra local, pulsa **Activar letras en línea** una vez por usuario y navegador. También puedes activar o desactivar **Buscar letras en línea** en los ajustes de reproducción. No necesitas registrarte ni añadir claves en Unraid.
 3. En modo automático, Surko busca primero la letra local, luego consulta LyricsPlus y finalmente LRCLIB si no recibe tiempos válidos. El selector junto al control de sincronización permite cambiar la fuente de una canción. El navegador recuerda esa elección y el desfase de cada pista.
 4. Si la voz comienza después de una introducción, verás una cuenta atrás. Puedes saltar al primer verso o esperar. El resaltado por palabra requiere marcas por palabra o sílaba. Cuando la fuente solo incluye tiempos de línea se ilumina el verso completo.
 
@@ -52,19 +63,19 @@ Si la canción no aparece, revisa las etiquetas de artista y título, comprueba 
 
 ## Biblioteca y privacidad
 
-- Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. El servidor crea `clave.txt` y `surko.sqlite3` en la carpeta de datos. Cada instalación comparte la misma biblioteca, listas y favoritos entre sus sesiones. Estas caducan a los siete días o al reiniciar el servidor.
+- Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. Protege `surko.sqlite3` y sus copias de seguridad, que contienen datos de cuentas y secretos de autenticación. Las sesiones web caducan a los siete días o al reiniciar el servidor.
 - El escáner recorre las carpetas al arrancar y al pulsar **Escanear**. Omite los nombres ocultos y los enlaces simbólicos. Compara tamaño y fecha de modificación antes de leer las etiquetas con Lofty. Las rutas conservan los favoritos al actualizar el archivo. Una pista movida o renombrada se considera nueva.
 - La búsqueda ignora tildes y mayúsculas. Pulsa un título de álbum para reducir los resultados. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas.
 - Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
 - **Música local** permite abrir un archivo del equipo sin enviarlo al NAS. El archivo permanece en la sesión de ese navegador.
-- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra la clave ni el audio. Las cuentas individuales, la transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
+- **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra las contraseñas, códigos ni el audio. La transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.5.0 .
+docker build -t surko:0.6.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -82,13 +93,14 @@ cp docs/icon.png "prueba/music/Vera Norte/A contraluz/cover.png"
 SURKO_MUSIC="$PWD/prueba/music" SURKO_DATA="$PWD/prueba/data" cargo run --locked
 ```
 
-En una segunda terminal, desde la misma carpeta, ejecuta las pruebas sobre ese entorno desechable. El archivo inválido y el enlace simbólico comprueban el tratamiento de entradas no válidas. El primer escaneo debe indexar siete pistas y registrar una omisión. La prueba de clientes crea temporalmente 500 enlaces físicos para verificar la paginación de ReChord Navi. Para probar persistencia, reinicia el servidor con las mismas rutas y repite la prueba de API con CHECK_PERSISTENCE=1.
+En una segunda terminal, desde la misma carpeta, ejecuta las pruebas sobre ese entorno desechable. La prueba de cuentas usa el código de consola para crear un administrador de prueba. Conserva la variable de contraseña entre ejecuciones de la misma biblioteca. El archivo inválido y el enlace simbólico comprueban el tratamiento de entradas no válidas. El primer escaneo debe indexar siete pistas y registrar una omisión. La prueba de clientes crea temporalmente 500 enlaces físicos para verificar la paginación de ReChord Navi. Para probar persistencia, reinicia el servidor con las mismas rutas y repite la prueba de API con CHECK_PERSISTENCE=1.
 
 ```bash
 npm install --no-save --package-lock=false playwright
 export CHROMIUM=/usr/bin/chromium
 export SURKO_FIXTURE="$PWD/prueba"
-export KEY_FILE="$SURKO_FIXTURE/data/clave.txt"
+export SURKO_TEST_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+python3 tests/accounts.py
 python3 tests/library.py
 python3 tests/clients.py
 node tests/browser.cjs

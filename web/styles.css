@@ -83,8 +83,12 @@ body {
   background: #080808;
 }
 .app {
-  --pad: clamp(22px, 3.8vw, 68px);
-  --content: 1280px;
+  --pad: max(
+    16px,
+    min(1.45vw, 28px),
+    env(safe-area-inset-left),
+    env(safe-area-inset-right)
+  );
   --ink: color-mix(in srgb, var(--accent) 38%, #fff);
   --tint: color-mix(in srgb, var(--sky) 13%, #090809);
   min-height: 100dvh;
@@ -139,11 +143,6 @@ body {
 header {
   z-index: 2;
   padding: 15px var(--pad);
-}
-.bar,
-.transport {
-  max-width: var(--content);
-  margin-inline: auto;
 }
 .bar .lucide,
 .tabs .lucide {
@@ -262,14 +261,13 @@ nav button:hover {
   min-height: 0;
 }
 .stage {
-  --cover: min(38vw, calc(100dvh - 290px), 426px);
-  width: min(calc(100% - var(--pad) * 2), 1100px);
+  width: calc(100% - 2 * var(--pad));
   display: grid;
-  grid-template-columns: minmax(0, max(240px, var(--cover))) minmax(0, 535px);
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
   grid-template-rows: minmax(0, 1fr);
   justify-content: center;
   align-items: center;
-  gap: clamp(34px, 7vw, 108px);
+  gap: 4vw;
   padding-block: 10px 18px;
   color: var(--accent);
 }
@@ -398,7 +396,7 @@ nav button:hover {
   border-top: 1px solid var(--edge);
 }
 aside {
-  height: min(100%, 540px);
+  height: 100%;
   min-height: 0;
   min-width: 0;
   display: flex;
@@ -755,7 +753,7 @@ dialog .action {
   margin-top: 20px;
 }
 .subpage {
-  width: min(86vw, 790px);
+  width: calc(100% - 2 * var(--pad));
 }
 .heading {
   justify-content: space-between;
@@ -910,9 +908,10 @@ select {
 }
 .gate {
   --accent: #ffae76;
-  min-height: 100svh;
+  min-height: 100dvh;
   background:
-    radial-gradient(ellipse at 35% 15%, #562415, transparent 65%), #111013;
+    radial-gradient(ellipse at 20% 28%, #9c4827, transparent 58%),
+    radial-gradient(ellipse at 47% 95%, #501c16, transparent 50%), #110e11;
   padding: 20px;
 }
 .gate form {
@@ -935,20 +934,6 @@ select {
   line-height: 1.65;
   margin-top: 9px;
 }
-.gate label {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border: 1px solid #ffffff30;
-  background: #100f1166;
-  padding: 14px;
-  border-radius: 12px;
-  margin: 24px 0 16px;
-}
-.gate input {
-  width: 100%;
-  min-width: 0;
-}
 .gate .action {
   width: 100%;
   padding: 14px;
@@ -961,7 +946,7 @@ button:disabled {
   cursor: default;
 }
 .browser {
-  width: min(89vw, 1120px);
+  width: calc(100% - 2 * var(--pad));
   align-self: flex-start;
 }
 .catalog .heading {
@@ -1184,7 +1169,7 @@ dialog,
   background-color: #181413bc;
 }
 .home {
-  width: min(89vw, 1120px);
+  width: calc(100% - 2 * var(--pad));
   min-width: 0;
 }
 .feature {
@@ -1195,7 +1180,7 @@ dialog,
   justify-content: start;
   overflow: hidden;
   min-height: clamp(230px, 32vh, 330px);
-  padding: 4.5%;
+  padding: clamp(26px, 3vw, 58px);
   background: var(--tint);
   border: 1px solid #ffffff26;
   border-radius: 32px;
@@ -1341,7 +1326,7 @@ dialog,
 }
 @media (max-width: 760px) {
   .app {
-    --pad: clamp(14px, 4.6vw, 24px);
+    --pad: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
     --nav-bottom: max(8px, env(safe-area-inset-bottom));
     --nav-space: calc(71px + var(--nav-bottom));
     padding-bottom: var(--nav-space);
@@ -1944,5 +1929,264 @@ dialog,
   .devices .heading {
     gap: 2px;
     margin-bottom: 10px;
+  }
+}
+
+@media (min-width: 761px) and (min-height: 501px) {
+  .release {
+    width: min(100%, max(208px, calc(100dvh - 306px)));
+    justify-self: center;
+  }
+  .stage aside {
+    padding: 0 clamp(8px, 2vw, 36px) 0 0;
+  }
+  .stage .scroll button {
+    font-size: clamp(21px, min(2.2vw, 3.4vh), 38px);
+  }
+  footer {
+    padding: 0;
+  }
+  .transport {
+    border: 0;
+    border-top: 1px solid var(--edge);
+    border-radius: 0;
+    padding: 12px var(--pad) max(12px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Account access */
+.gate {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  grid-template-columns: minmax(0, 1.15fr) minmax(440px, 1fr);
+}
+.gate form {
+  width: min(100%, 430px);
+  padding: clamp(22px, 3vw, 38px);
+  border-radius: 28px;
+  box-shadow:
+    0 35px 110px #08040470,
+    inset 0 1px 0 #ffffff20;
+}
+.vinyl {
+  position: absolute;
+  z-index: -1;
+  width: max(67vw, 84vh);
+  top: 50%;
+  left: 19%;
+  transform: translate(-50%, -50%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(
+      circle closest-side,
+      #ffffff08 0px 1px,
+      #0005 2px 3px,
+      transparent 4px 5px
+    ),
+    conic-gradient(
+      from 20deg,
+      #171315,
+      #453c39 9%,
+      #191518 15%,
+      #110f13 26%,
+      #271918 35%,
+      #1b1516 45%,
+      #544138 57%,
+      #211f24 62%,
+      #141114 80%,
+      #331e18 90%,
+      #171315
+    );
+  border: 6px solid #151213;
+  box-shadow:
+    32px 40px 96px #0c0303aa,
+    0 0 0 1px #ffa77166,
+    inset 0 0 0 14px #0d0b0c8c;
+  display: grid;
+  place-items: center;
+}
+.vinyl > div {
+  background: linear-gradient(145deg, #ffbc79, #bd5230 80%);
+  display: grid;
+  place-items: center;
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: #411c18;
+  box-shadow:
+    0 0 0 12px #110f13,
+    inset 0 0 0 3px #ffd2b428;
+}
+.vinyl > div:after {
+  content: '';
+  position: absolute;
+  width: 2.1%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #171315;
+  box-shadow: 0 1px 1px #fff5;
+}
+.vinyl svg {
+  width: 22%;
+  height: auto;
+  transform: translateY(-112%);
+}
+.gate .credentials {
+  grid-column: 2;
+}
+.credentials label {
+  display: block;
+  font-size: 14px;
+  margin: 18px 0 0;
+  color: #fff2e7;
+}
+.credentials input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid #ffffff2a;
+  border-radius: 12px;
+  background: #0f0d114d;
+  font-size: 16px;
+  margin: 7px 0 0;
+}
+.credentials input:focus-visible {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #ffb67b20;
+}
+.credentials .action {
+  margin-top: 22px;
+}
+.gate .minor {
+  font-size: 14px;
+  display: flex;
+  margin: 18px auto 0;
+  color: #edd9cb;
+}
+.gate .minor:hover {
+  color: var(--accent);
+}
+.command {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: #0906076b;
+  color: var(--accent);
+  margin-top: 12px;
+  font-size: 14px;
+}
+.credentials [role='alert'],
+.account [role='alert'] {
+  color: #ffb697;
+  line-height: 1.5;
+}
+.account h2,
+.member b {
+  overflow-wrap: anywhere;
+}
+.account h3 {
+  margin: 12px 0 8px;
+}
+.account p {
+  font-size: 14px;
+  line-height: 1.55;
+  margin-top: 10px;
+}
+.account .device-link {
+  margin-top: 12px;
+}
+.account .device-link:hover {
+  background: #ffffff15;
+}
+.account .device-link small,
+.member small {
+  color: var(--dim);
+}
+.credentials .admin-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.credentials input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--accent);
+  margin: 0;
+}
+.form-buttons,
+.member {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.form-buttons {
+  margin-top: 18px;
+  font-size: 14px;
+}
+.form-buttons .action,
+.member .form-buttons {
+  margin: 0;
+}
+.member {
+  font-size: 14px;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.member small {
+  display: block;
+  margin-top: 3px;
+}
+.member button {
+  color: var(--accent);
+  min-height: 36px;
+}
+.qr {
+  display: block;
+  margin: 12px auto;
+  width: min(180px, 80%);
+  background: white;
+  border: 7px solid white;
+  border-radius: 10px;
+  image-rendering: pixelated;
+}
+.recovery {
+  display: block;
+  width: 100%;
+  padding: 12px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  background: #120b0b66;
+  color: #ffcfaa;
+  text-align: center;
+  resize: none;
+  font: 15px/1.6 monospace;
+  margin-top: 15px;
+}
+@media (max-width: 840px) {
+  .gate {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px;
+  }
+  .gate .credentials {
+    grid-column: 1;
+  }
+  .vinyl {
+    width: max(138vw, 90vh);
+    top: 7%;
+    left: 22%;
+  }
+  .gate .brand {
+    margin-bottom: 24px;
   }
 }

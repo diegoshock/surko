@@ -1,0 +1,146 @@
+"""Exercise setup, recovery and account isolation in a disposable local installation."""
+import base64
+import hashlib
+import hmac
+import http.client
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import time
+from urllib.parse import urlencode, urlparse
+
+root = Path(os.environ["SURKO_FIXTURE"]).resolve()
+target = urlparse(os.environ.get("SURKO_URL", "http://127.0.0.1:4690"))
+assert target.hostname in ("127.0.0.1", "localhost")
+assert (root / "music/invalid.mp3").read_bytes() == b"not audio"
+assert not (root / "data/clave.txt").exists()
+credentials = dict(username="admin", password=os.environ["SURKO_TEST_PASSWORD"])
+
+
+def console(*args):
+    return subprocess.check_output(
+        [os.environ.get("SURKO_BIN", "target/debug/surko"), *args],
+        env={**os.environ, "SURKO_DATA": str(root / "data")}, text=True
+    ).strip()
+
+
+class Client:
+    cookie = ""
+
+    def request(self, path, body=None, status=200, method=None):
+        conn = http.client.HTTPConnection(target.hostname, target.port, timeout=20)
+        headers = {"Content-Type": "application/json", "Cookie": self.cookie}
+        conn.request(method or ("GET" if body is None else "POST"), "/api/" + path,
+                     json.dumps(body) if body is not None else None, headers)
+        response = conn.getresponse()
+        data = response.read()
+        conn.close()
+        assert response.status == status, (path, response.status, status)
+        if "Set-Cookie" in response.headers:
+            self.cookie = response.headers["Set-Cookie"].split(";")[0]
+        return json.loads(data) if data and status < 400 else None
+
+    def subsonic(self, method, key):
+        conn = http.client.HTTPConnection(target.hostname, target.port, timeout=10)
+        conn.request("POST", "/rest/" + method + ".view", urlencode(dict(f="json", apiKey=key)),
+                     {"Content-Type": "application/x-www-form-urlencoded"})
+        data = json.loads(conn.getresponse().read())["subsonic-response"]
+        conn.close()
+        return data
+
+
+def otp(secret, step):
+    # Independent RFC 6238 reference for the generated QR / manual secret.
+    key = base64.b32decode(secret)
+    digest = hmac.digest(key, step.to_bytes(8, "big"), hashlib.sha1)
+    i = digest[-1] & 15
+    return f"{(int.from_bytes(digest[i:i+4], 'big') & 0x7fffffff) % 1000000:06d}"
+
+
+admin = Client()
+if admin.request("auth")["setup"]:
+    code = console("setup")
+    admin.request("setup", dict(credentials, code="invalid"), 401)
+    admin.request("setup", dict(credentials, code=code), 204)
+else:
+    admin.request("login", credentials, 204)
+admin.request("setup", dict(credentials, code="invalid"), 409)
+assert admin.request("auth")["user"]["admin"]
+anonymous = Client()
+anonymous.request("users", status=401)
+anonymous.request("security/enroll", {}, 401)
+anonymous.request("login", {"key": "obsolete"}, 422)
+other = dict(username="test-" + secrets.token_hex(4), password=secrets.token_urlsafe(18))
+admin.request("users", other, 201)
+admin.request("users", dict(other, username=other["username"].upper()), 409)
+users = admin.request("users")
+assert not any("password_hash" in u or "totp" in u for u in users)
+uid = next(u["id"] for u in users if u["username"] == other["username"])
+second = Client()
+second.request("login", other, 204)
+second.request("users", status=403)
+second.request("users", credentials, 403)
+second.request("scan", {}, 403)
+admin.request("users/1", {"enabled": False}, 403, "PATCH")
+track = admin.request("tracks?q=donde")["items"][0]["id"]
+other_track = second.request("tracks?q=gravedad")["items"][0]["id"]
+playlist = other["username"]
+for client, song in [(admin, track), (second, other_track)]:
+    client.request(f"tracks/{song}/favorite", True, 204, "PUT")
+    client.request(f"tracks/{song}/playlists", dict(name=playlist, add=True), 204, "PUT")
+    assert [t["id"] for t in client.request("tracks?playlist=" + playlist)["items"]] == [song]
+assert not second.request("tracks?q=donde")["items"][0]["favorite"]
+assert not admin.request("tracks?q=gravedad")["items"][0]["favorite"]
+pair = second.request("devices", dict(kind="apikey", label="ReChord", base="https://music.example.org"))
+device = pair["device"]["id"]
+assert all(d["id"] != device for d in admin.request("devices"))
+admin.request("devices/" + device, status=204, method="DELETE")
+key = pair["apiKey"]
+assert [s["id"] for s in second.subsonic("getStarred2", key)["starred2"]["song"]] == [str(other_track)]
+assert len(second.subsonic("getPlaylists", key)["playlists"]["playlist"]) == 1
+admin.request("users/" + str(uid), {"enabled": False}, 204, "PATCH")
+second.request("status", status=401)
+second.request("login", other, 401)
+assert second.subsonic("ping", key)["status"] == "failed"
+admin.request("users/" + str(uid), {"enabled": True}, 204, "PATCH")
+second.request("login", other, 204)
+stale = Client()
+stale.request("login", other, 204)
+enrollment = second.request("security/enroll", {})
+assert base64.b64decode(enrollment["qr"]).startswith(b"\x89PNG")
+assert not second.request("auth")["user"]["two_factor"]
+secret = enrollment["secret"]
+password = other["password"]
+second.request("security/confirm", dict(password=password, code="bad"), 401)
+# A valid previous step, followed by the current step, with no sleeps.
+used = otp(secret, int(time.time()) // 30 - 1)
+codes = second.request("security/confirm", dict(password=password, code=used))["codes"]
+assert len(set(codes)) == 8 and second.request("auth")["user"]["two_factor"]
+stale.request("status", status=401)
+second.request("logout", {}, 204)
+assert second.request("login", other, 202)["needs_code"]
+second.request("status", status=401)
+second.request("login", dict(other, code=used), 401)
+current = otp(secret, int(time.time()) // 30)
+second.request("login", dict(other, code=current), 204)
+stale.request("login", dict(other, code=current), 401)
+stale.request("login", dict(other, code=codes[0]), 204)
+anonymous.request("login", dict(other, code=codes[0]), 401)
+second.request("security/disable", dict(password="wrong", code=codes[1]), 401)
+second.request("security/disable", dict(password=password, code=codes[1]))
+stale.request("status", status=401)
+assert not second.request("auth")["user"]["two_factor"]
+new = secrets.token_urlsafe(18)
+second.request("security/password", dict(password=password, new_password=new))
+anonymous.request("login", other, 401)
+anonymous.request("login", dict(other, password=new), 204)
+reset = dict(other, code=console("recover", other["username"]))
+second.request("recover", reset, 204)
+anonymous.request("recover", reset, 401)
+anonymous.request("status", status=401)
+assert second.subsonic("ping", key)["status"] == "failed"
+admin.request(f"tracks/{track}/playlists", dict(name=playlist, add=False), 204, "PUT")
+admin.request("users/" + str(uid), {"enabled": False}, 204, "PATCH")
+print("OK — cuentas, permisos, aislamiento, TOTP, uso único, suspensión y recuperación local")

@@ -1,8 +1,7 @@
 const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
-const { readFileSync } = require('node:fs')
 const url = process.env.SURKO_URL || 'http://127.0.0.1:4690'
-const key = readFileSync(process.env.KEY_FILE, 'utf8').trim()
+const key = process.env.SURKO_TEST_PASSWORD
 async function run(browser) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 860 } })
   const errors = []
@@ -24,13 +23,16 @@ async function run(browser) {
   await page.goto(url)
   await btn('Entrar').waitFor()
   await screenshot('acceso')
-  await page.getByLabel('Clave de acceso').fill(key)
+  await page.getByLabel('Usuario', { exact: true }).fill('admin')
+  await page.getByLabel('Contraseña', { exact: true }).fill(key)
   await btn('Entrar').click()
   await btn('Biblioteca').click()
   const rows = page.locator('.track-row .song')
   await rows.first().waitFor()
   assert.equal(await rows.count(), 7)
   await screenshot('biblioteca')
+  await page.setViewportSize({ width: 2560, height: 1080 })
+  assert.ok((await page.locator('.browser').boundingBox()).width >= 2500)
   await page.setViewportSize({ width: 390, height: 844 })
   await screenshot('biblioteca-movil')
   assert.equal(await page.evaluate(() => document.body.scrollWidth), 390)

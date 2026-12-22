@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, memo, type ReactNode } from 'react'
+import { useState, useRef, useEffect, memo } from 'react'
 import {
   AudioLines,
   ChevronLeft,
@@ -9,90 +9,16 @@ import {
   ListMusic,
   Shuffle,
   Star,
-  KeyRound,
   Play,
   RefreshCw,
   Search,
   X,
 } from 'lucide-react'
-import { Mark, Cover } from './art'
+import { useAccount } from './accounts'
+import { Cover } from './art'
 import { api, fromRow, hosted, StreamPlayer, type Row } from './stream'
 import type { Player } from './player'
 import type { Track } from './music'
-
-export function AccessGate({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(!hosted)
-  const [key, setKey] = useState('')
-  const [message, notify] = useState('')
-  const [busy, wait] = useState(true)
-  useEffect(() => {
-    if (!hosted) return
-    const expire = () => setReady(false)
-    window.addEventListener('session-expired', expire)
-    api('status')
-      .then(() => setReady(true))
-      .catch((e) => {
-        if (e.message !== '401') notify('No se pudo conectar con Surko.')
-      })
-      .finally(() => wait(false))
-    return () => window.removeEventListener('session-expired', expire)
-  }, [])
-  if (ready) return children
-  return (
-    <main className="gate">
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault()
-          wait(true)
-          try {
-            await api('login', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ key }),
-            })
-            setKey('')
-            notify('')
-            setReady(true)
-          } catch (e) {
-            notify(
-              (e as Error).message === '401'
-                ? 'La clave no coincide.'
-                : 'No se pudo iniciar sesión.',
-            )
-          } finally {
-            wait(false)
-          }
-        }}
-      >
-        <div className="brand">
-          <Mark />
-          surko
-        </div>
-        <h1>Tu biblioteca</h1>
-        <p>
-          Introduce la clave que Surko ha creado en <code>/data/clave.txt</code>{' '}
-          en tu servidor.
-        </p>
-        <label>
-          <KeyRound />
-          <input
-            aria-label="Clave de acceso"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            type="password"
-            placeholder="Clave de acceso"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        <button disabled={busy} className="action">
-          Entrar
-        </button>
-        {message && <p role="alert">{message}</p>}
-      </form>
-    </main>
-  )
-}
 
 // Sample a small copy on-device and preserve enough contrast on the dark UI.
 export function sampleColors(image: HTMLImageElement, id: number) {
@@ -436,6 +362,7 @@ export function Catalog({
   visible: boolean
   searching: boolean
 }) {
+  const { user } = useAccount()
   const [view, setView] = useState<'tracks' | 'artists' | 'albums' | 'lists'>(
     'tracks',
   )
@@ -608,10 +535,12 @@ export function Catalog({
                 : 'Leyendo catálogo…'}
           </p>
         </div>
-        <button className="scan" onClick={rescan} disabled={busy}>
-          <RefreshCw />
-          {busy ? 'Escaneando…' : 'Escanear'}
-        </button>
+        {user.admin && (
+          <button className="scan" onClick={rescan} disabled={busy}>
+            <RefreshCw />
+            {busy ? 'Escaneando…' : 'Escanear'}
+          </button>
+        )}
       </div>
       {info && (busy || info.skipped > 0 || info.failed) && (
         <p className="report" role="status">
@@ -844,7 +773,9 @@ export function Catalog({
                     ? 'Prueba con otro filtro.'
                     : busy
                       ? 'Las pistas aparecerán cuando termine el escaneo.'
-                      : 'Comprueba la ruta de /music y sus permisos de lectura. Después pulsa Escanear.'}
+                      : user.admin
+                        ? 'Comprueba la ruta de /music y sus permisos de lectura. Después pulsa Escanear.'
+                        : 'Pide al administrador que revise la biblioteca.'}
                 </p>
               </section>
             )

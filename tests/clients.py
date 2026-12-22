@@ -12,7 +12,7 @@ import xml.etree.ElementTree as ET
 root = Path(os.environ["SURKO_FIXTURE"])
 music = root / "music"
 assert (music / "invalid.mp3").read_bytes() == b"not audio"
-key = (root / "data/clave.txt").read_text().strip()
+key = os.environ["SURKO_TEST_PASSWORD"]
 target = urlsplit(os.environ.get("SURKO_URL", "http://127.0.0.1:4690"))
 assert target.hostname in ("127.0.0.1", "localhost")
 origin = "https://music.example.org"
@@ -61,7 +61,7 @@ def scan():
 
 web("devices", status=401)
 pair("subsonic", status=401)
-web("login", "POST", {"key": key}, 204)
+web("login", "POST", {"username": "admin", "password": key}, 204)
 pair("addon", "http://music.example.org", 400)
 pair("apikey", "http://music.example.org", 400)
 pair("addon", "https://user:pass@example.org", 400)
@@ -71,7 +71,7 @@ access = pair("subsonic")
 user = access["device"]["id"]
 password = access["password"]
 assert password != key and password not in json.dumps(web("devices"))
-web("login", "POST", {"key": password}, 401)
+web("login", "POST", {"username": "admin", "password": password}, 401)
 salt = secrets.token_urlsafe(18)
 token = hashlib.md5((password + salt).encode()).hexdigest()
 auth = dict(u=user, v="1.16.1", c="surko-test", f="json")

@@ -18,11 +18,11 @@ if docker container inspect surko >/dev/null 2>&1; then
 fi
 cd -- "$(dirname -- "$0")"
 sha256sum --check SHA256SUMS.txt
-image=surko:0.5.0
+image=surko:0.6.0
 if docker image inspect "$image" >/dev/null 2>&1; then
   [[ $(docker image inspect --format '{{.Id}}' "$image") == "$(cat imagen.id)" ]] || fail_surko "Ya existe otra imagen con la etiqueta $image."
 else
-  docker load -i surko-0.5.0-amd64.tar.gz
+  docker load -i surko-0.6.0-amd64.tar.gz
 fi
 [[ $(docker image inspect --format '{{.Id}}' "$image") == "$(cat imagen.id)" ]] || fail_surko 'La imagen cargada no coincide con la versión esperada.'
 if command -v ss >/dev/null && ss -H -lnt "sport = :$port" | grep -q .; then
@@ -36,9 +36,9 @@ docker run -d --name surko --read-only --cap-drop=ALL --security-opt=no-new-priv
   --mount "type=bind,src=$music,dst=/music,readonly" \
   --mount "type=bind,src=$data,dst=/data" "$image"
 for attempt in {1..15}; do
-  if docker exec surko test -s /data/clave.txt 2>/dev/null && curl -fsS --max-time 2 "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; then
+  if curl -fsS --max-time 2 "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; then
     printf 'Abre http://IP-DE-UNRAID:%s/ en tu red local.\n' "$port"
-    printf '%s\n' 'Para consultar tu clave ejecuta en privado: docker exec surko cat /data/clave.txt'
+    printf '%s\n' 'Genera un código temporal desde la terminal de Unraid para crear el administrador.' 'docker exec surko surko setup'
     exit 0
   fi
   sleep 1

@@ -3,9 +3,13 @@ mod catalog;
 mod lyrics;
 mod subsonic;
 
-use crate::{App, HttpResult, access::Access, blocking};
+use crate::{
+    App, HttpResult,
+    access::{Access, User},
+    blocking,
+};
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, State},
     http::StatusCode,
     routing::get,
@@ -37,6 +41,10 @@ pub struct Device {
     label: String,
     kind: String,
     base: String,
+    #[serde(skip)]
+    owner: i64,
+    #[serde(skip)]
+    legacy: Option<String>,
 }
 
 impl Device {
@@ -46,9 +54,14 @@ impl Device {
             label: row.get(1)?,
             kind: row.get(2)?,
             base: row.get(3)?,
+            owner: row.get(4)?,
+            legacy: row.get(5)?,
         })
     }
     fn password(&self, access: &Access) -> String {
+        if let Some(secret) = &self.legacy {
+            return secret.clone();
+        }
         access.sign(&format!("surko-client-v1/{}/{}", self.kind, self.id))
     }
 }
@@ -63,7 +76,7 @@ async fn device(app: &App, id: String, kind: &'static str) -> HttpResult<Device>
         Ok(library
             .connect()?
             .query_row(
-                "SELECT id,label,kind,base FROM devices WHERE id=? AND kind=?",
+                "SELECT id,label,kind,base,owner,legacy_secret FROM devices WHERE id=? AND kind=? AND EXISTS (SELECT 1 FROM users WHERE users.id=devices.owner AND enabled=1)",
                 params![id, kind],
                 Device::read,
             )
@@ -73,11 +86,16 @@ async fn device(app: &App, id: String, kind: &'static str) -> HttpResult<Device>
     .ok_or(StatusCode::UNAUTHORIZED)
 }
 
-pub async fn list(State(app): State<App>) -> HttpResult<Json<Vec<Device>>> {
+pub async fn list(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+) -> HttpResult<Json<Vec<Device>>> {
     blocking(move || {
         let db = app.library.connect()?;
-        let mut query = db.prepare("SELECT id,label,kind,base FROM devices ORDER BY rowid DESC")?;
-        let rows = query.query_map([], Device::read)?;
+        let mut query = db.prepare(
+            "SELECT id,label,kind,base,owner,NULL FROM devices WHERE owner=? ORDER BY rowid DESC",
+        )?;
+        let rows = query.query_map([user.id], Device::read)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     })
     .await
@@ -91,7 +109,11 @@ pub struct Pair {
     base: String,
 }
 
-pub async fn create(State(app): State<App>, Json(input): Json<Pair>) -> HttpResult<Json<Value>> {
+pub async fn create(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Json(input): Json<Pair>,
+) -> HttpResult<Json<Value>> {
     let label = input.label.trim();
     let url = url::Url::parse(input.base.trim()).map_err(|_| StatusCode::BAD_REQUEST)?;
     if !matches!(input.kind.as_str(), "addon" | "subsonic" | "apikey")
@@ -111,6 +133,8 @@ pub async fn create(State(app): State<App>, Json(input): Json<Pair>) -> HttpResu
     }
     let item = Device {
         id: format!("surko-{}", &Uuid::new_v4().simple().to_string()[..12]),
+        owner: user.id,
+        legacy: None,
         label: label.to_owned(),
         kind: input.kind,
         base: url.origin().ascii_serialization(),
@@ -125,8 +149,8 @@ pub async fn create(State(app): State<App>, Json(input): Json<Pair>) -> HttpResu
     };
     let inserted = blocking(move || {
         Ok(app.library.connect()?.execute(
-            "INSERT INTO devices(id,label,kind,base) SELECT ?1,?2,?3,?4 WHERE (SELECT count(*) FROM devices)<64",
-            params![item.id,item.label,item.kind,item.base],
+            "INSERT INTO devices(id,label,kind,base,owner) SELECT ?1,?2,?3,?4,?5 WHERE (SELECT count(*) FROM devices WHERE owner=?5)<64",
+            params![item.id,item.label,item.kind,item.base,item.owner],
         )?)
     })
     .await?;
@@ -136,11 +160,16 @@ pub async fn create(State(app): State<App>, Json(input): Json<Pair>) -> HttpResu
     Ok(Json(result))
 }
 
-pub async fn revoke(State(app): State<App>, Path(id): Path<String>) -> HttpResult<StatusCode> {
+pub async fn revoke(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Path(id): Path<String>,
+) -> HttpResult<StatusCode> {
     blocking(move || {
-        app.library
-            .connect()?
-            .execute("DELETE FROM devices WHERE id=?", [id])?;
+        app.library.connect()?.execute(
+            "DELETE FROM devices WHERE id=? AND owner=?",
+            params![id, user.id],
+        )?;
         Ok(())
     })
     .await?;

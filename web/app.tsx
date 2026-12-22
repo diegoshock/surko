@@ -15,8 +15,6 @@ import {
   House,
   Music2,
   UserRound,
-  Smartphone,
-  ChevronRight,
   Ellipsis,
   Quote,
   ChevronDown,
@@ -48,17 +46,15 @@ import {
   Plus,
   AudioWaveform,
   Headphones,
-  LogOut,
 } from 'lucide-react'
-import { Devices } from './devices'
+import { AccessGate, Profile, useAccount } from './accounts'
 import { Mark } from './art'
 import { themes } from './music'
 import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
 import { DemoPlayer, Player } from './player'
-import { StreamPlayer, api, hosted } from './stream'
+import { StreamPlayer, hosted } from './stream'
 import {
   sampleColors,
-  AccessGate,
   Catalog,
   Home,
   PlaylistPicker,
@@ -217,6 +213,12 @@ function ArtPanel({
   )
 }
 
+// The owner inherits the preferences of the pre-account installation.
+function useLyricsPrefix() {
+  const owner = useAccount()?.user.id
+  return owner && owner !== 1 ? 'surko.' + owner + '.lyrics.' : 'surko.lyrics.'
+}
+
 function Lyrics({
   p,
   online,
@@ -227,7 +229,8 @@ function Lyrics({
   enable: () => void
 }) {
   const id = p.track.remote?.id
-  const offsetKey = 'surko.lyrics.offset.' + id
+  const prefix = useLyricsPrefix()
+  const offsetKey = prefix + 'offset.' + id
   const [offset, changeOffset] = useState(() =>
     id ? Number(preference(offsetKey)) || 0 : 0,
   )
@@ -236,7 +239,7 @@ function Lyrics({
     if (id) remember(offsetKey, String(value))
   }
   const [adjust, setAdjust] = useState(false)
-  const sourceKey = 'surko.lyrics.provider.' + id
+  const sourceKey = prefix + 'provider.' + id
   const [choice, choose] = useState<Choice>(() => {
     const saved = id && online ? preference(sourceKey) : null
     return saved === 'local' || saved === 'lrclib' || saved === 'lyricsplus'
@@ -600,15 +603,14 @@ function App() {
   const playing = page === 'playing'
   const browsing = page === 'library' || page === 'search'
   const [full, setFull] = useState(false)
-  const [online, setOnline] = useState(
-    () => preference('surko.lyrics.online') === 'true',
-  )
+  const onlineKey = useLyricsPrefix() + 'online'
+  const [online, setOnline] = useState(() => preference(onlineKey) === 'true')
   function toggleOnline(enabled: boolean) {
     setOnline(enabled)
-    remember('surko.lyrics.online', String(enabled))
+    remember(onlineKey, String(enabled))
   }
   const profile = useRef<HTMLDialogElement>(null)
-  const [devices, showDevices] = useState(false)
+  const [profileId, resetProfile] = useReducer((n) => n + 1, 0)
   useEffect(() => {
     const change = () => setFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', change)
@@ -776,62 +778,9 @@ function App() {
         ref={profile}
         aria-label="Perfil"
         className="profile"
-        onClose={() => showDevices(false)}
+        onClose={resetProfile}
       >
-        {devices && hosted ? (
-          <>
-            <button
-              className="tool profile-close"
-              aria-label="Cerrar"
-              onClick={() => profile.current?.close()}
-            >
-              <X />
-            </button>
-            <Devices close={() => showDevices(false)} />
-          </>
-        ) : (
-          <>
-            <div className="heading">
-              <h2>{hosted ? 'Biblioteca privada' : 'Surko Web'}</h2>
-              <Tool label="Cerrar" onClick={() => profile.current!.close()}>
-                <X />
-              </Tool>
-            </div>
-            <p>
-              {hosted
-                ? 'Los favoritos y las listas se comparten en este servidor.'
-                : 'Demo con cuatro pistas instrumentales. Los archivos que abras se quedan en tu navegador.'}
-            </p>
-            {hosted && (
-              <button className="device-link" onClick={() => showDevices(true)}>
-                <Smartphone />
-                <span>
-                  <b>Dispositivos</b>
-                  <small>Subsonic, Navidrome y ReChord</small>
-                </span>
-                <ChevronRight />
-              </button>
-            )}
-            {hosted && (
-              <button
-                className="action"
-                onClick={async () => {
-                  try {
-                    await api('logout', { method: 'POST' })
-                    location.reload()
-                  } catch {
-                    profile.current?.close()
-                    p.message = 'No se pudo cerrar la sesión.'
-                    refresh()
-                  }
-                }}
-              >
-                <LogOut />
-                Cerrar sesión
-              </button>
-            )}
-          </>
-        )}
+        <Profile key={profileId} close={() => profile.current?.close()} />
       </dialog>
       <input
         hidden

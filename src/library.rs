@@ -132,18 +132,6 @@ impl Library {
                 name TEXT NOT NULL, track_id INTEGER NOT NULL REFERENCES tracks(id),
                 UNIQUE(name,track_id)
             );
-            CREATE TABLE IF NOT EXISTS favorite_dates (
-              track_id INTEGER PRIMARY KEY, since TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-            );
-            INSERT OR IGNORE INTO favorite_dates(track_id) SELECT id FROM tracks WHERE favorite=1;
-            CREATE TRIGGER IF NOT EXISTS favorite_added AFTER UPDATE OF favorite ON tracks
-                WHEN new.favorite=1 BEGIN
-                INSERT OR IGNORE INTO favorite_dates(track_id) VALUES(new.id);
-            END;
-            CREATE TRIGGER IF NOT EXISTS favorite_removed AFTER UPDATE OF favorite ON tracks
-                WHEN new.favorite=0 BEGIN
-                DELETE FROM favorite_dates WHERE track_id=new.id;
-            END;
             CREATE TABLE IF NOT EXISTS devices (
                 id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, base TEXT NOT NULL
             );
@@ -272,7 +260,7 @@ impl Library {
         // as tombstones when media is offline, keyed by relative path.
         if complete {
             db.execute("UPDATE tracks SET available=0 WHERE available=1 AND path NOT IN (SELECT path FROM seen)",[])?;
-            db.execute("DELETE FROM tracks WHERE available=0 AND favorite=0", [])?;
+            db.execute("DELETE FROM tracks WHERE available=0 AND NOT EXISTS (SELECT 1 FROM favorites WHERE track_id=tracks.id) AND NOT EXISTS (SELECT 1 FROM playlist_tracks WHERE track_id=tracks.id)", [])?;
         } else {
             self.status.lock().unwrap().failed = true;
         }
@@ -340,17 +328,17 @@ impl Library {
         Ok(true)
     }
 
-    pub fn page(&self, f: Filter) -> Result<Page> {
+    pub fn page(&self, owner: i64, f: Filter) -> Result<Page> {
         let mut db = self.connect()?;
         let tx = db.transaction()?;
-        let criteria = " FROM tracks WHERE available=1 AND instr(search,?1)>0 AND favorite>=?2
+        let criteria = " FROM tracks LEFT JOIN favorites f ON f.owner=?7 AND f.track_id=tracks.id WHERE available=1 AND instr(search,?1)>0 AND (f.track_id IS NOT NULL)>=?2
                AND (?3 IS NULL OR album=?3) AND (?4 IS NULL OR album_artist=?4)
                AND (?5 IS NULL OR artist=?5)
-               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE name=?6))";
+               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE owner=?7 AND name=?6))";
         let q = normalize(f.q.trim());
         let (songs,albums,artists)=tx.query_row(&format!(
             "SELECT count(*),count(DISTINCT album_artist||char(0)||album),count(DISTINCT artist){criteria}"),
-            params![q,f.favorites,f.album,f.album_artist,f.artist,f.playlist], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
+            params![q,f.favorites,f.album,f.album_artist,f.artist,f.playlist,owner], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
         // Group the entire selection before paginating. Only these constant SQL
         // fragments vary between views. All user input is bound below.
         let (total, selection) = match f.view {
@@ -362,15 +350,14 @@ impl Library {
             View::Recent => (albums, "GROUP BY album_artist,album ORDER BY max(id) DESC"),
             View::Tracks if f.playlist.is_some() => (
                 songs,
-                "ORDER BY (SELECT position FROM playlist_tracks WHERE name=?6 AND track_id=tracks.id)",
+                "ORDER BY (SELECT position FROM playlist_tracks WHERE owner=?7 AND name=?6 AND track_id=tracks.id)",
             ),
             View::Tracks => (
                 songs,
                 "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
             ),
         };
-        let columns =
-            "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,favorite";
+        let columns = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL";
         // SQLite takes bare columns from the row containing the single min/max.
         let representative = match f.view {
             View::Tracks => "",
@@ -378,7 +365,7 @@ impl Library {
             _ => ",min(id)",
         };
         let mut stmt = tx.prepare(&format!(
-            "SELECT {columns}{representative}{criteria} {selection} LIMIT 60 OFFSET ?7"
+            "SELECT {columns}{representative}{criteria} {selection} LIMIT 60 OFFSET ?8"
         ))?;
         let items = stmt
             .query_map(
@@ -389,6 +376,7 @@ impl Library {
                     f.album_artist,
                     f.artist,
                     f.playlist,
+                    owner,
                     f.offset
                 ],
                 |r| {
@@ -417,14 +405,14 @@ impl Library {
             artists,
         })
     }
-    pub fn playlists(&self, track_id: i64) -> Result<Vec<Playlist>> {
+    pub fn playlists(&self, owner: i64, track_id: i64) -> Result<Vec<Playlist>> {
         let db = self.connect()?;
         let mut stmt = db.prepare(
             "SELECT name,count(*),max(track_id=?1)
             FROM playlist_tracks JOIN tracks ON tracks.id=track_id
-            WHERE available=1 GROUP BY name ORDER BY name COLLATE NOCASE",
+            WHERE available=1 AND owner=?2 GROUP BY name ORDER BY name COLLATE NOCASE",
         )?;
-        let rows = stmt.query_map([track_id], |row| {
+        let rows = stmt.query_map([track_id, owner], |row| {
             Ok(Playlist {
                 name: row.get(0)?,
                 count: row.get(1)?,
@@ -434,28 +422,38 @@ impl Library {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn membership(&self, track_id: i64, name: &str, add: bool) -> Result<()> {
+    pub fn membership(&self, owner: i64, track_id: i64, name: &str, add: bool) -> Result<()> {
         let db = self.connect()?;
         if add {
             db.execute(
-                "INSERT OR IGNORE INTO playlist_tracks(name,track_id)
-                SELECT ?1,id FROM tracks WHERE id=?2 AND available=1",
-                params![name, track_id],
+                "INSERT OR IGNORE INTO playlist_tracks(owner,name,track_id)
+                SELECT ?3,?1,id FROM tracks WHERE id=?2 AND available=1",
+                params![name, track_id, owner],
             )?;
         } else {
             db.execute(
-                "DELETE FROM playlist_tracks WHERE name=?1 AND track_id=?2",
-                params![name, track_id],
+                "DELETE FROM playlist_tracks WHERE name=?1 AND track_id=?2 AND owner=?3",
+                params![name, track_id, owner],
             )?;
         }
         Ok(())
     }
 
-    pub fn favorite(&self, id: i64, enabled: bool) -> Result<bool> {
-        Ok(self.connect()?.execute(
-            "UPDATE tracks SET favorite=? WHERE id=? AND available=1",
-            params![enabled, id],
-        )? == 1)
+    pub fn favorite(&self, owner: i64, id: i64, enabled: bool) -> Result<bool> {
+        let db = self.connect()?;
+        if !db
+            .prepare("SELECT 1 FROM tracks WHERE id=? AND available=1")?
+            .exists([id])?
+        {
+            return Ok(false);
+        }
+        let sql = if enabled {
+            "INSERT OR IGNORE INTO favorites(owner,track_id) VALUES(?,?)"
+        } else {
+            "DELETE FROM favorites WHERE owner=? AND track_id=?"
+        };
+        db.execute(sql, [owner, id])?;
+        Ok(true)
     }
     fn lookup(&self, id: i64) -> Result<(PathBuf, bool)> {
         self.connect()?

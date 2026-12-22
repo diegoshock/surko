@@ -2,10 +2,10 @@ mod access;
 mod clients;
 mod library;
 mod online;
-use access::Access;
+use access::{Access, User};
 use anyhow::{Context, ensure};
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     body::Body,
     extract::{DefaultBodyLimit, Path, Query, Request, State},
     http::{HeaderMap, StatusCode, header},
@@ -44,13 +44,22 @@ async fn blocking<T: Send + 'static>(
             }
         })
 }
-async fn tracks(State(app): State<App>, Query(filter): Query<Filter>) -> HttpResult<Json<Page>> {
-    blocking(move || app.library.page(filter)).await.map(Json)
+async fn tracks(
+    Extension(user): Extension<User>,
+    State(app): State<App>,
+    Query(filter): Query<Filter>,
+) -> HttpResult<Json<Page>> {
+    blocking(move || app.library.page(user.id, filter))
+        .await
+        .map(Json)
 }
 async fn status(State(app): State<App>) -> Json<Status> {
     Json(app.library.status.lock().unwrap().clone())
 }
-async fn scan(State(app): State<App>) -> StatusCode {
+async fn scan(Extension(user): Extension<User>, State(app): State<App>) -> StatusCode {
+    if !user.admin {
+        return StatusCode::FORBIDDEN;
+    }
     if app.library.start_scan() {
         StatusCode::ACCEPTED
     } else {
@@ -63,12 +72,16 @@ struct Membership {
     add: bool,
 }
 async fn playlists(
+    Extension(user): Extension<User>,
     State(app): State<App>,
     Path(id): Path<i64>,
 ) -> HttpResult<Json<Vec<library::Playlist>>> {
-    blocking(move || app.library.playlists(id)).await.map(Json)
+    blocking(move || app.library.playlists(user.id, id))
+        .await
+        .map(Json)
 }
 async fn membership(
+    Extension(user): Extension<User>,
     State(app): State<App>,
     Path(id): Path<i64>,
     Json(input): Json<Membership>,
@@ -78,15 +91,20 @@ async fn membership(
     {
         return Err(StatusCode::BAD_REQUEST);
     }
-    blocking(move || app.library.membership(id, input.name.trim(), input.add)).await?;
+    blocking(move || {
+        app.library
+            .membership(user.id, id, input.name.trim(), input.add)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 async fn favorite(
+    Extension(user): Extension<User>,
     State(app): State<App>,
     Path(id): Path<i64>,
     Json(enabled): Json<bool>,
 ) -> HttpResult<StatusCode> {
-    if blocking(move || app.library.favorite(id, enabled)).await? {
+    if blocking(move || app.library.favorite(user.id, id, enabled)).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(StatusCode::NOT_FOUND)
@@ -166,6 +184,10 @@ async fn privacy(request: Request, next: Next) -> Response {
 async fn main() -> anyhow::Result<()> {
     let music = PathBuf::from(env::var_os("SURKO_MUSIC").unwrap_or_else(|| "/music".into()));
     let data = PathBuf::from(env::var_os("SURKO_DATA").unwrap_or_else(|| "/data".into()));
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    if !args.is_empty() {
+        return access::local_command(&data, &args);
+    }
     let music = music
         .canonicalize()
         .context("Comprueba el volumen /music")?;
@@ -179,11 +201,11 @@ async fn main() -> anyhow::Result<()> {
         !data.starts_with(&music) && !music.starts_with(&data),
         "Usa carpetas independientes para música y datos"
     );
+    let library = Library::new(music, &data)?;
     let access = Arc::new(
-        Access::load(&data)
+        Access::load(&data, &library)
             .context("Comprueba que /data permite escribir al usuario del contenedor")?,
     );
-    let library = Library::new(music, &data)?;
     let app = App {
         library: library.clone(),
         resolver: Arc::new(online::Resolver::new()?),
@@ -191,6 +213,9 @@ async fn main() -> anyhow::Result<()> {
     };
     let protected = Router::new()
         .route("/status", get(status))
+        .route("/users", get(access::users).post(access::create))
+        .route("/users/{id}", axum::routing::patch(access::enable))
+        .route("/security/{action}", post(access::security))
         .route("/devices", get(clients::list).post(clients::create))
         .route("/devices/{id}", axum::routing::delete(clients::revoke))
         .route("/scan", post(scan))
@@ -209,6 +234,9 @@ async fn main() -> anyhow::Result<()> {
     let routes = Router::new()
         .nest("/api", protected)
         .merge(clients::routes())
+        .route("/api/auth", get(access::status))
+        .route("/api/setup", post(access::setup))
+        .route("/api/recover", post(access::recover))
         .route("/api/login", post(access::login))
         .route("/", get(async || Html(include_str!("../dist/index.html"))))
         .route("/healthz", get(async || "ok"))

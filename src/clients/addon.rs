@@ -75,7 +75,7 @@ pub async fn search(
         let q = params.q.trim();
         if !params.title.trim().is_empty() {
             let hint = format!("{} {}", params.title, params.artist);
-            let rows = catalog::songs(&db, Selection::Search(hint.trim()), 50, 0)?;
+            let rows = catalog::songs(&db, entry.owner, Selection::Search(hint.trim()), 50, 0)?;
             if !rows.is_empty() {
                 return Ok(rows);
             }
@@ -83,7 +83,13 @@ pub async fn search(
         if !q.chars().any(char::is_alphanumeric) {
             return Ok(vec![]);
         }
-        Ok(catalog::songs(&db, Selection::Search(q), 50, 0)?)
+        Ok(catalog::songs(
+            &db,
+            entry.owner,
+            Selection::Search(q),
+            50,
+            0,
+        )?)
     })
     .await?;
     let rows = tracks
@@ -115,7 +121,7 @@ pub async fn stream(
 ) -> HttpResult<Json<Value>> {
     let entry = authorize(&app, id, &key).await?;
     let lib = app.library.clone();
-    let track = blocking(move || Ok(catalog::song(&lib.connect()?, song)?))
+    let track = blocking(move || Ok(catalog::song(&lib.connect()?, entry.owner, song)?))
         .await?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(json!({

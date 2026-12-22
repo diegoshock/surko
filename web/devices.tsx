@@ -289,7 +289,7 @@ export function Devices({ close }: { close: () => void }) {
         <>
           <p>
             Crea un acceso por dispositivo para escuchar y descargar música sin
-            compartir tu clave web. Puedes revocarlo cuando quieras.
+            compartir tu contraseña. Puedes revocarlo cuando quieras.
           </p>
           <button
             className="action"

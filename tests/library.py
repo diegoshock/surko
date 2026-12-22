@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 root = Path(os.environ["SURKO_FIXTURE"])
 music = root / "music"
-key = Path(os.environ.get("KEY_FILE", root / "data/clave.txt")).read_text().strip()
+key = os.environ["SURKO_TEST_PASSWORD"]
 target = urlparse(os.environ.get("SURKO_URL", "http://127.0.0.1:4690"))
 cookie = ""
 assert target.hostname in ("127.0.0.1", "localhost")
@@ -33,7 +33,7 @@ def get(route):
 
 def login():
     global cookie
-    headers, _ = request("POST", "login", 204, {"key":key})
+    headers, _ = request("POST", "login", 204, {"username":"admin","password":key})
     assert "HttpOnly" in headers["Set-Cookie"]
     cookie = headers["Set-Cookie"].split(";")[0]
 
@@ -51,7 +51,7 @@ def scan(trigger=True):
 for path in ["tracks","tracks/1/audio","tracks/1/cover","tracks/1/lyrics","status"]:
     request("GET",path,401)
 request("POST","scan",401)
-request("POST","login",401,{"key":"wrong"})
+request("POST","login",401,{"username":"admin","password":"wrong"})
 login()
 scan(False)
 assert scan()["updated"] == 0

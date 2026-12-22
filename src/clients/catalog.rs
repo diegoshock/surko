@@ -109,12 +109,12 @@ impl Song {
 }
 
 const SONG_FIELDS: &str = "t.id,t.title,t.artist,t.album,t.album_artist,t.duration,t.format,
-    t.bits,t.hz,t.bitrate,t.number,t.disc,t.size,CASE WHEN t.favorite THEN (SELECT since FROM favorite_dates WHERE track_id=t.id) END,
+    t.bits,t.hz,t.bitrate,t.number,t.disc,t.size,(SELECT since FROM favorites WHERE owner=?1 AND track_id=t.id),
     t.channels,t.genre,t.year";
-pub fn song(db: &Connection, id: i64) -> Result<Option<Song>> {
+pub fn song(db: &Connection, owner: i64, id: i64) -> Result<Option<Song>> {
     db.query_row(
         &format!("SELECT {SONG_FIELDS} FROM tracks t WHERE t.available=1 AND t.id=?"),
-        [id],
+        [owner, id],
         Song::read,
     )
     .optional()
@@ -130,6 +130,7 @@ pub enum Selection<'a> {
 
 pub fn songs(
     db: &Connection,
+    owner: i64,
     selection: Selection<'_>,
     limit: i64,
     offset: i64,
@@ -137,7 +138,7 @@ pub fn songs(
     if limit == 0 {
         return Ok(vec![]);
     }
-    let mut args: Vec<String> = vec![];
+    let mut args: Vec<String> = vec![owner.to_string()];
     let mut criteria = String::from("WHERE t.available=1");
     let mut join = "";
     let mut order = "t.album_artist COLLATE NOCASE,t.album COLLATE NOCASE,t.disc,t.number,t.id";
@@ -152,7 +153,7 @@ pub fn songs(
                 criteria.push_str(" AND instr(t.search,?)>0");
                 args.push(term.to_owned());
             }
-            if !args.is_empty() {
+            if args.len() > 1 {
                 order = "(t.title=? COLLATE NOCASE) DESC,(t.title LIKE ? COLLATE NOCASE) DESC,t.title COLLATE NOCASE,t.id";
                 args.push(terms.to_owned());
                 args.push(format!("{terms}%"));
@@ -164,11 +165,12 @@ pub fn songs(
         }
         Selection::Playlist(name) => {
             join = "JOIN playlist_tracks p ON p.track_id=t.id";
-            criteria.push_str(" AND p.name=?");
+            criteria.push_str(" AND p.owner=?1 AND p.name=?");
             args.push(name.to_owned());
             order = "p.position";
         }
-        Selection::Favorites => criteria.push_str(" AND t.favorite=1"),
+        Selection::Favorites => criteria
+            .push_str(" AND EXISTS (SELECT 1 FROM favorites WHERE owner=?1 AND track_id=t.id)"),
         Selection::Random => order = "random()",
     }
     args.extend([limit.to_string(), offset.to_string()]);
@@ -248,14 +250,19 @@ pub fn artists(db: &Connection, q: &str, limit: i64, offset: i64) -> Result<Vec<
     .collect()
 }
 
-pub fn playlists(db: &Connection, username: &str, selected: Option<&str>) -> Result<Vec<Value>> {
+pub fn playlists(
+    db: &Connection,
+    owner: i64,
+    username: &str,
+    selected: Option<&str>,
+) -> Result<Vec<Value>> {
     let mut stmt = db.prepare(
         "SELECT p.name,min(t.id),count(*),sum(t.duration)
         FROM playlist_tracks p JOIN tracks t ON t.id=p.track_id
-        WHERE t.available=1 AND (?1 IS NULL OR p.name=?1)
+        WHERE t.available=1 AND p.owner=?2 AND (?1 IS NULL OR p.name=?1)
         GROUP BY p.name ORDER BY p.name COLLATE NOCASE",
     )?;
-    stmt.query_map([selected], |row| {
+    stmt.query_map(rusqlite::params![selected, owner], |row| {
         let name: String = row.get(0)?;
         Ok(
             json!({"id":named_id("pl",&name),"name":name,"owner":username,"public":false,

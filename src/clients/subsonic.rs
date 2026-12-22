@@ -87,7 +87,7 @@ fn track_id(params: &Params) -> Result<i64> {
         .ok_or(Fault::NotFound)
 }
 
-async fn authenticate(app: &App, params: &mut Params) -> Result<()> {
+async fn authenticate(app: &App, params: &mut Params) -> Result<i64> {
     if let Some(key) = params.remove("apiKey") {
         if ["u", "p", "s", "t"].iter().any(|&k| params.contains_key(k)) {
             return Err(Fault::Conflict);
@@ -101,7 +101,7 @@ async fn authenticate(app: &App, params: &mut Params) -> Result<()> {
         }
         // Resolve the owner server-side for getUser and playlist metadata.
         params.insert("u".into(), entry.id);
-        return Ok(());
+        return Ok(entry.owner);
     }
     if params.contains_key("p") && (params.contains_key("s") || params.contains_key("t")) {
         return Err(Fault::Conflict);
@@ -126,7 +126,7 @@ async fn authenticate(app: &App, params: &mut Params) -> Result<()> {
         if !valid {
             return Err(Fault::Unauthorized);
         }
-        return Ok(());
+        return Ok(entry.owner);
     }
     let salt = required(params, "s")?;
     let token = required(params, "t")?;
@@ -142,7 +142,7 @@ async fn authenticate(app: &App, params: &mut Params) -> Result<()> {
     if !equal(&format!("{digest:x}"), &token.to_ascii_lowercase()) {
         return Err(Fault::Unauthorized);
     }
-    Ok(())
+    Ok(entry.owner)
 }
 
 pub async fn handle(
@@ -171,7 +171,7 @@ async fn dispatch(
     headers: HeaderMap,
     json_format: bool,
 ) -> Result<Response> {
-    authenticate(&app, &mut params).await?;
+    let owner = authenticate(&app, &mut params).await?;
     if !matches!(text(&params, "musicFolderId"), "" | "1") {
         return Err(Fault::NotFound);
     }
@@ -229,7 +229,7 @@ async fn dispatch(
                     |ctx| Ok(normalize(&ctx.get::<String>(0)?)),
                 )?;
                 let tx = db.transaction()?;
-                query(&tx, &method, &params)
+                query(&tx, owner, &method, &params)
             })
             .await
             .map_err(|_| Fault::Internal)?;
@@ -251,7 +251,7 @@ fn directories(mut albums: Vec<Value>) -> Vec<Value> {
     albums
 }
 
-fn query(db: &Connection, method: &str, p: &Params) -> Result<Value> {
+fn query(db: &Connection, owner: i64, method: &str, p: &Params) -> Result<Value> {
     let user = text(p, "u");
     let result = match method {
         "ping" => json!({}),
@@ -285,6 +285,7 @@ fn query(db: &Connection, method: &str, p: &Params) -> Result<Value> {
             )?;
             let tracks = catalog::songs(
                 db,
+                owner,
                 Selection::Search(q),
                 number(p, "songCount", 20, 10000)?,
                 number(p, "songOffset", 0, i64::MAX)?,
@@ -354,7 +355,7 @@ fn query(db: &Connection, method: &str, p: &Params) -> Result<Value> {
                 json!({"directory":{"id":id,"name":artist,"child":directories(albums)}})
             } else {
                 let (artist, title) = catalog::decode_album(id).ok_or(Fault::NotFound)?;
-                let children = catalog::songs(db, Selection::Album(&artist, &title), -1, 0)?;
+                let children = catalog::songs(db, owner, Selection::Album(&artist, &title), -1, 0)?;
                 if children.is_empty() {
                     return Err(Fault::NotFound);
                 }
@@ -369,15 +370,18 @@ fn query(db: &Connection, method: &str, p: &Params) -> Result<Value> {
                 .ok_or(Fault::NotFound)?;
             album["song"] = json!(songs(catalog::songs(
                 db,
+                owner,
                 Selection::Album(&artist, &title),
                 -1,
                 0
             )?));
             json!({"album":album})
         }
-        "getSong" => json!({"song":catalog::song(db,track_id(p)?)?.ok_or(Fault::NotFound)?.json()}),
+        "getSong" => {
+            json!({"song":catalog::song(db,owner,track_id(p)?)?.ok_or(Fault::NotFound)?.json()})
+        }
         "getRandomSongs" => {
-            json!({"randomSongs":{"song":songs(catalog::songs(db,Selection::Random,number(p,"size",10,500)?,0)?)}})
+            json!({"randomSongs":{"song":songs(catalog::songs(db,owner,Selection::Random,number(p,"size",10,500)?,0)?)}})
         }
         "getStarred2" | "getStarred" => {
             let name = if method == "getStarred2" {
@@ -385,16 +389,17 @@ fn query(db: &Connection, method: &str, p: &Params) -> Result<Value> {
             } else {
                 "starred"
             };
-            json!({(name):{"artist":[],"album":[],"song":songs(catalog::songs(db,Selection::Favorites,-1,0)?)}})
+            json!({(name):{"artist":[],"album":[],"song":songs(catalog::songs(db,owner,Selection::Favorites,-1,0)?)}})
         }
-        "getPlaylists" => json!({"playlists":{"playlist":catalog::playlists(db,user,None)?}}),
+        "getPlaylists" => json!({"playlists":{"playlist":catalog::playlists(db,owner,user,None)?}}),
         "getPlaylist" => {
             let name = catalog::decode_name("pl", required(p, "id")?).ok_or(Fault::NotFound)?;
-            let mut list = catalog::playlists(db, user, Some(&name))?
+            let mut list = catalog::playlists(db, owner, user, Some(&name))?
                 .pop()
                 .ok_or(Fault::NotFound)?;
             list["entry"] = json!(songs(catalog::songs(
                 db,
+                owner,
                 Selection::Playlist(&name),
                 -1,
                 0

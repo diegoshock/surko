@@ -1,6 +1,6 @@
 # Surko · Del reproductor al servidor musical
 
-El primer objetivo es poder elegir un álbum FLAC del NAS y escucharlo de principio a fin con la pantalla apagada en un cliente compatible. La misma biblioteca debe estar disponible para el reproductor web y para una aplicación OpenSubsonic. La versión 0.5 permite escuchar archivos del NAS desde el navegador, explorar artistas y álbumes, gestionar listas y consultar letras sincronizadas. También incorpora accesos revocables por dispositivo para el catálogo de lectura Subsonic, letras locales por línea y una fuente de complemento para ReChord. Consulta el README para conocer el alcance actual. Este plan describe el objetivo completo, incluidas funciones pendientes.
+El primer objetivo es poder elegir un álbum FLAC del NAS y escucharlo de principio a fin con la pantalla apagada en un cliente compatible. La misma biblioteca debe estar disponible para el reproductor web y para una aplicación OpenSubsonic. La versión 0.6 ofrece cuentas individuales, segundo factor TOTP y una interfaz de ancho completo. Permite escuchar archivos del NAS desde el navegador, explorar artistas y álbumes, gestionar listas y consultar letras sincronizadas. También incorpora accesos revocables por dispositivo para el catálogo de lectura Subsonic, letras locales por línea y una fuente de complemento para ReChord. Consulta el README para conocer el alcance actual. Este plan describe el objetivo completo, incluidas funciones pendientes.
 
 ## Qué aporta cada referencia
 
@@ -30,7 +30,7 @@ Las referencias usan GPLv3. Si más adelante se incorpora código ajeno, habrá 
    /mnt/user/music           /mnt/user/appdata/surko
 ```
 
-Al añadir cuentas separadas, crear el administrador antes de exponer el catálogo. Mantener el índice, las cuentas, las listas, las carátulas y la caché en /data. Conservar los originales en /music. La reproducción directa será la opción predeterminada si el formato y la conexión lo permiten. FFmpeg se utilizará bajo demanda para clientes incompatibles o límites de ancho de banda. Todo se ejecutará en una imagen, sin base de datos externa ni Compose.
+El primer administrador se crea con un código de un solo uso de la consola del NAS. Mantener el índice, las cuentas, las listas, las carátulas y la caché en /data. Conservar los originales en /music. La reproducción directa será la opción predeterminada si el formato y la conexión lo permiten. FFmpeg se utilizará bajo demanda para clientes incompatibles o límites de ancho de banda. Todo se ejecutará en una imagen, sin base de datos externa ni Compose.
 
 ## Prioridades y pruebas de aceptación
 
