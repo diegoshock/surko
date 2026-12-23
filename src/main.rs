@@ -250,7 +250,25 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/setup", post(access::setup))
         .route("/api/recover", post(access::recover))
         .route("/api/login", post(access::login))
-        .route("/", get(async || Html(include_str!("../dist/index.html"))))
+        .route("/", get(async || Html(include_str!("../dist/server.html"))))
+        .route(
+            "/favicon.gif",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "image/gif")],
+                    include_bytes!("../dist/favicon.gif").as_slice(),
+                )
+            }),
+        )
+        .route(
+            "/favicon.ico",
+            get(async || {
+                (
+                    [(header::CONTENT_TYPE, "image/x-icon")],
+                    include_bytes!("../dist/favicon.ico").as_slice(),
+                )
+            }),
+        )
         .route("/healthz", get(async || "ok"))
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn(privacy))

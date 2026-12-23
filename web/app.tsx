@@ -1,3 +1,4 @@
+import { installFavicon } from './favicon'
 import { createRoot } from 'react-dom/client'
 import {
   useState,
@@ -1165,6 +1166,7 @@ function App() {
     </div>
   )
 }
+installFavicon()
 createRoot(document.getElementById('root')!).render(
   <AccessGate>
     <App />

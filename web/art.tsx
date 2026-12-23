@@ -1,7 +1,33 @@
-import { memo, useId, useState } from 'react'
+import { memo, useId, useState, useRef, useEffect } from 'react'
+import { frames, frameMs, headphones } from './brand'
 import { themes } from './music'
 
-export function Mark() {
+export const Mark = memo(function Mark() {
+  const bars = useRef<SVGGElement>(null)
+  useEffect(() => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+    let animations: Animation[] = []
+    function update() {
+      animations.forEach((a) => a.cancel())
+      if (reduce.matches || !bars.current || !Element.prototype.animate) return
+      animations = Array.from(bars.current.children, (bar, i) =>
+        bar.animate(
+          [...frames, frames[0]].map((heights) => ({
+            transform:
+              'scaleY(' + (heights[i] + 3.4) / (frames[0][i] + 3.4) + ')',
+          })),
+          { duration: frames.length * frameMs, iterations: Infinity },
+        ),
+      )
+    }
+    update()
+    reduce.addEventListener?.('change', update)
+    return () => {
+      reduce.removeEventListener?.('change', update)
+      animations.forEach((a) => a.cancel())
+    }
+  }, [])
+
   return (
     <svg
       viewBox="0 0 42 42"
@@ -14,11 +40,22 @@ export function Mark() {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M3 28v-6a18 18 0 0 1 36 0v6" />
-      <path d="M8 21v13M34 21v13M14 24v6M19 15v23M24 19v15M29 24v6" />
+      <path d={headphones} />
+      <g ref={bars} className="mark-bars" stroke="none" fill="currentColor">
+        {frames[0].map((height, i) => (
+          <rect
+            key={i}
+            x={11.8 + i * 5}
+            y={26.5 - (height + 3.4) / 2}
+            width={3.4}
+            height={height + 3.4}
+            rx={1.7}
+          />
+        ))}
+      </g>
     </svg>
   )
-}
+})
 
 // Seeded ridgelines, ink grain and reflections. Each piece is drawn locally.
 export const Cover = memo(function Cover({

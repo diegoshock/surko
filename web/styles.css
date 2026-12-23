@@ -166,6 +166,10 @@ header {
   padding-bottom: 5px;
   color: #fff;
 }
+.mark-bars rect {
+  transform-box: fill-box;
+  transform-origin: center;
+}
 .brand svg {
   width: 1.15em;
   height: 1.15em;

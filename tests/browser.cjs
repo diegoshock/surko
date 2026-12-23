@@ -2,6 +2,45 @@ const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 const url = process.env.SURKO_URL || 'http://127.0.0.1:4690'
 const key = process.env.SURKO_TEST_PASSWORD
+async function checkBrand(page) {
+  const gif = await page.request.get(url + '/favicon.gif')
+  assert.equal(gif.headers()['content-type'], 'image/gif')
+  assert.ok((await gif.body()).includes('NETSCAPE2.0'))
+  const ico = await page.request.get(url + '/favicon.ico')
+  assert.equal(ico.headers()['content-type'], 'image/x-icon')
+  const icon = page.locator('#surko-icon')
+  const bars = page.locator('.brand .mark-bars rect')
+  assert.equal(await bars.count(), 4)
+  const first = await icon.getAttribute('href')
+  assert.ok(first.startsWith('data:image/png;'))
+  await page.waitForFunction(
+    (initial) => document.querySelector('#surko-icon').href !== initial,
+    first,
+  )
+  await page.waitForFunction(
+    (height) =>
+      document.querySelector('.brand .mark-bars rect').getBoundingClientRect()
+        .height !== height,
+    (await bars.first().boundingBox()).height,
+  )
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.waitForFunction(
+    () =>
+      !document
+        .querySelector('.brand .mark-bars')
+        .getAnimations({ subtree: true }).length,
+  )
+  const still = await icon.getAttribute('href')
+  await page.waitForTimeout(250)
+  assert.ok((await icon.getAttribute('href')) === still)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.waitForFunction(
+    (initial) => document.querySelector('#surko-icon').href !== initial,
+    still,
+  )
+  console.log('OK — iconos GIF e ICO, ondas animadas y reducción de movimiento')
+}
+
 async function run(browser) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 860 } })
   const errors = []
@@ -22,11 +61,18 @@ async function run(browser) {
   }
   await page.goto(url)
   await btn('Entrar').waitFor()
+  await checkBrand(page)
   await screenshot('acceso')
   await page.getByLabel('Usuario', { exact: true }).fill('admin')
   await page.getByLabel('Contraseña', { exact: true }).fill(key)
   await btn('Entrar').click()
   await btn('Perfil').click()
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('.brand .mark-bars')
+        ?.getAnimations({ subtree: true }).length === 4,
+  )
   assert.deepEqual(
     (await page.locator('nav button').allInnerTexts()).map((t) => t.trim()),
     ['Inicio', 'Biblioteca', 'Buscar', 'Tu experiencia musica'],
