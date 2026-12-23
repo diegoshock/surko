@@ -1,15 +1,15 @@
 import { memo, useId, useState, useRef, useEffect } from 'react'
 import { frames, frameMs, headphones } from './brand'
+import { watchMotion } from './motion'
 import { themes } from './music'
 
 export const Mark = memo(function Mark() {
   const bars = useRef<SVGGElement>(null)
   useEffect(() => {
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     let animations: Animation[] = []
-    function update() {
+    const stop = watchMotion((active) => {
       animations.forEach((a) => a.cancel())
-      if (reduce.matches || !bars.current || !Element.prototype.animate) return
+      if (!active || !bars.current || !Element.prototype.animate) return
       animations = Array.from(bars.current.children, (bar, i) =>
         bar.animate(
           [...frames, frames[0]].map((heights) => ({
@@ -19,11 +19,9 @@ export const Mark = memo(function Mark() {
           { duration: frames.length * frameMs, iterations: Infinity },
         ),
       )
-    }
-    update()
-    reduce.addEventListener?.('change', update)
+    })
     return () => {
-      reduce.removeEventListener?.('change', update)
+      stop()
       animations.forEach((a) => a.cancel())
     }
   }, [])

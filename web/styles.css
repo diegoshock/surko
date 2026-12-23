@@ -2303,6 +2303,34 @@ dialog,
     #ff627f
   );
 }
+.logo-motion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+  font-size: 14px;
+}
+.logo-motion svg {
+  flex: none;
+  color: var(--accent);
+}
+.logo-motion small, .surko-version {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+}
+.surko-version {
+  text-align: center;
+}
+.segments.wave-options {
+  width: 100%;
+}
+.wave-options button {
+  flex: 1;
+  padding: 0 3px;
+}
 .themes p {
   font-size: 13px;
   margin-top: 20px;

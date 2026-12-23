@@ -31,6 +31,13 @@ async function checkBrand(page) {
         .getAnimations({ subtree: true }).length,
   )
   const still = await icon.getAttribute('href')
+  assert.equal(
+    still,
+    await page.locator('#surko-static').evaluate((link) => link.href),
+  )
+  assert.ok(
+    still.includes('favicon.ico?v=' + require('../package.json').version),
+  )
   await page.waitForTimeout(250)
   assert.ok((await icon.getAttribute('href')) === still)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
@@ -104,6 +111,42 @@ async function run(browser) {
   await btn('Inicio').click()
   await page.setViewportSize({ width: 1366, height: 860 })
   await btn('Temas').click()
+  const version = require('../package.json').version
+  await page.getByText('Surko ' + version, { exact: true }).waitFor()
+  const logo = page.locator('.brand .mark-bars')
+  const preview = page.locator('.logo-motion .mark-bars')
+  const count = (node) => node.getAnimations({ subtree: true }).length
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await btn('Animadas').click()
+  assert.equal(await logo.evaluate(count), 4)
+  assert.equal(await preview.evaluate(count), 4)
+  const icon = page.locator('#surko-icon')
+  const first = await icon.getAttribute('href')
+  await page.waitForFunction(
+    (href) => document.querySelector('#surko-icon').href !== href,
+    first,
+  )
+  await page.reload()
+  await btn('Temas').click()
+  assert.equal(await btn('Animadas').getAttribute('aria-pressed'), 'true')
+  assert.equal(await logo.evaluate(count), 4)
+  await btn('Fijas').click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  assert.equal(await preview.evaluate(count), 0)
+  assert.equal(await logo.evaluate(count), 0)
+  assert.ok(
+    (await icon.getAttribute('href')).endsWith('favicon.ico?v=' + version),
+  )
+  await btn('Sistema').click()
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('.brand .mark-bars')
+        .getAnimations({ subtree: true }).length === 4,
+  )
+  console.log(
+    'OK — versión, vista previa, animación explícita y persistencia local',
+  )
   for (const name of [
     'Negro',
     'Rojo crimson',

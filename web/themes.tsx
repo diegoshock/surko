@@ -3,6 +3,10 @@ import { Check, Palette, X } from 'lucide-react'
 import { useAccount } from './accounts'
 import { api, hosted } from './stream'
 import { preference, remember } from './lyrics'
+import { Mark } from './art'
+import { motion, setMotion } from './motion'
+
+declare const SURKO_VERSION: string
 
 const palettes = [
   { id: 'auto', label: 'Según la portada', accent: '', sky: '' },
@@ -21,6 +25,7 @@ const palettes = [
 
 export function useTheme() {
   const account = useAccount()
+  const [waves, showWaves] = useState(motion)
   const [id, set] = useState(() =>
     hosted ? account.user.theme || 'auto' : preference('surko.theme') || 'auto',
   )
@@ -91,6 +96,37 @@ export function useTheme() {
             </button>
           ))}
         </div>
+        <div className="logo-motion">
+          <Mark />
+          <div>
+            <strong>Ondas del logo y la pestaña</strong>
+            <small>Solo en este navegador</small>
+          </div>
+        </div>
+        <div
+          className="segments wave-options"
+          role="group"
+          aria-label="Ondas del logo y la pestaña"
+        >
+          {(
+            [
+              ['auto', 'Sistema'],
+              ['on', 'Animadas'],
+              ['off', 'Fijas'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              aria-pressed={waves === value}
+              onClick={() => {
+                setMotion(value)
+                showWaves(value)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <p role="status">
           {error
             ? 'No se pudo guardar el tema. Inténtalo de nuevo.'
@@ -100,6 +136,7 @@ export function useTheme() {
                 ? 'El tema se guarda en tu cuenta.'
                 : 'El tema se guarda en este navegador.'}
         </p>
+        <small className="surko-version">Surko {SURKO_VERSION}</small>
       </dialog>
     </>
   )

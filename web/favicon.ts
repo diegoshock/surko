@@ -1,50 +1,52 @@
 import { frames, frameMs, iconFrame } from './brand'
+import { watchMotion } from './motion'
 
-// Firefox can animate the GIF directly. Chromium normally decodes only its
-// first frame, so cycle a small, fixed set of in-memory icons there.
+// Chromium normally decodes only the first GIF frame. Reuse a small set of
+// in-memory images without making a new HTTP request for each frame.
+function renderFrames() {
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 32
+    return frames.map((heights) => {
+      iconFrame(canvas, heights)
+      const png = canvas.toDataURL()
+      if (!png.startsWith('data:image/png;')) throw Error('Canvas unavailable')
+      return png
+    })
+  } catch {
+    // Canvas export may be unavailable in private browsing.
+    return []
+  }
+}
+
 export function installFavicon() {
   const link = document.querySelector<HTMLLinkElement>('link#surko-icon')
-  if (!link) return
+  const fallback = document.querySelector<HTMLLinkElement>('link#surko-static')
+  if (!link || !fallback) return
   const gif = link.href
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   const chromium = /Chrome\/|Chromium\//.test(navigator.userAgent)
   let timer: number | undefined
-  let icons: string[] = []
-  const update = () => {
+  let icons: string[] | undefined
+  watchMotion((active) => {
     clearInterval(timer)
-    if (!reduce.matches && !chromium) {
+    if (!active) {
+      link.type = fallback.type
+      link.href = fallback.href
+      return
+    }
+    if (chromium) icons ??= renderFrames()
+    if (!icons?.length) {
       link.type = 'image/gif'
       link.href = gif
       return
     }
-    if (!icons.length) {
-      const canvas = document.createElement('canvas')
-      canvas.width = canvas.height = 32
-      try {
-        icons = frames.map((heights) => {
-          iconFrame(canvas, heights)
-          return canvas.toDataURL()
-        })
-      } catch {
-        // Privacy settings may block canvas export. Keep the original GIF.
-        return
-      }
-    }
+    const images = icons
     let index = 0
     link.type = 'image/png'
-    link.href = icons[index]
-    if (!reduce.matches) {
-      timer = window.setInterval(() => {
-        index = (index + 1) % icons.length
-        link.href = icons[index]
-      }, frameMs)
-    }
-  }
-  if (
-    !window.CanvasRenderingContext2D?.prototype.roundRect ||
-    !document.createElement('canvas').getContext('2d')
-  )
-    return
-  reduce.addEventListener?.('change', update)
-  update()
+    link.href = images[index]
+    timer = window.setInterval(() => {
+      index = (index + 1) % images.length
+      link.href = images[index]
+    }, frameMs)
+  })
 }
