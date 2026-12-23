@@ -82,7 +82,7 @@ async function run(browser) {
   )
   assert.deepEqual(
     (await page.locator('nav button').allInnerTexts()).map((t) => t.trim()),
-    ['Inicio', 'Biblioteca', 'Buscar', 'Tu experiencia musical'],
+    ['Inicio', 'Biblioteca', 'Tu experiencia musical'],
   )
   assert.equal(await page.locator('input[type=file]').count(), 0)
   await page.getByRole('button', { name: /Quitar archivos faltantes/ }).click()
@@ -104,6 +104,33 @@ async function run(browser) {
   await page.getByRole('heading', { name: 'Recién añadidos' }).waitFor()
   const searchBox = page.getByRole('searchbox', { name: 'Buscar' })
   const quick = page.locator('header input[type=search]')
+  const checkGlass = async () => {
+    const glass = (element) => {
+      const style = getComputedStyle(element)
+      return [
+        style.backgroundImage,
+        style.backgroundColor,
+        style.backdropFilter,
+        style.border,
+        style.borderRadius,
+        style.boxShadow,
+        style.height,
+      ]
+    }
+    const typography = (element) => {
+      const style = getComputedStyle(element)
+      return [style.fontWeight, style.fontSize, style.color]
+    }
+    assert.deepEqual(
+      await quick.evaluate(typography),
+      await btn('Biblioteca').evaluate(typography),
+    )
+    assert.deepEqual(
+      await page.locator('.quick-search').evaluate(glass),
+      await page.locator('nav').evaluate(glass),
+    )
+  }
+  await checkGlass()
   const results = page.locator('.track-row .song')
   for (const width of [1366, 971, 841, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })
@@ -135,7 +162,9 @@ async function run(browser) {
   await page.setViewportSize({ width: 1366, height: 800 })
   await btn('Biblioteca').click()
   await btn('Listas').click()
-  await btn('Buscar').click()
+  await btn('Inicio').click()
+  await quick.click()
+  await quick.press('Enter')
   await page.waitForFunction(
     () =>
       document.activeElement ===
@@ -209,6 +238,7 @@ async function run(browser) {
     await btn(name).click()
     await saved
     assert.equal(await btn(name).getAttribute('aria-pressed'), 'true')
+    await checkGlass()
   }
   await page.reload()
   await page.locator('.app[data-theme="purple"]').waitFor()

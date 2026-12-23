@@ -18,11 +18,11 @@ if docker container inspect surko >/dev/null 2>&1; then
 fi
 cd -- "$(dirname -- "$0")"
 sha256sum --check SHA256SUMS.txt
-image=surko:0.9.3
+image=surko:0.9.4
 if docker image inspect "$image" >/dev/null 2>&1; then
   [[ $(docker image inspect --format '{{.Id}}' "$image") == "$(cat imagen.id)" ]] || fail_surko "Ya existe otra imagen con la etiqueta $image."
 else
-  docker load -i surko-0.9.3-amd64.tar.gz
+  docker load -i surko-0.9.4-amd64.tar.gz
 fi
 [[ $(docker image inspect --format '{{.Id}}' "$image") == "$(cat imagen.id)" ]] || fail_surko 'La imagen cargada no coincide con la versión esperada.'
 if command -v ss >/dev/null && ss -H -lnt "sport = :$port" | grep -q .; then

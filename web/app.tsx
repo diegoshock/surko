@@ -624,10 +624,6 @@ function App() {
     document.addEventListener('fullscreenchange', change)
     return () => document.removeEventListener('fullscreenchange', change)
   }, [])
-  const quickSearch = useRef<HTMLInputElement>(null)
-  useLayoutEffect(() => {
-    if (page === 'search') quickSearch.current?.focus()
-  }, [page])
 
   const [tab, setTab] = useState(0)
   const [liked, like] = useState<number[]>([])
@@ -766,7 +762,6 @@ function App() {
               <label className="quick-search">
                 <Search />
                 <input
-                  ref={quickSearch}
                   type="search"
                   aria-label="Buscar"
                   placeholder="Buscar"
@@ -804,17 +799,6 @@ function App() {
                 Música local
               </button>
             )}
-            <button
-              aria-current={page === 'search' ? 'page' : undefined}
-              onClick={() => {
-                if (page !== 'search')
-                  startSearch(page === 'library' ? query : '')
-                quickSearch.current?.focus()
-              }}
-            >
-              <Search />
-              Buscar
-            </button>
             {server && (
               <button
                 className="experience-link"

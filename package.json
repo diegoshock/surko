@@ -1,7 +1,7 @@
 {
   "name": "surko",
   "private": true,
-  "version": "0.9.3",
+  "version": "0.9.4",
   "scripts": {
     "build": "tsc --noEmit && node build.mjs"
   },

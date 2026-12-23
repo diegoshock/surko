@@ -8,13 +8,13 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.9.3
+## Surko Web 0.9.4
 
 En [**Temas → Ondas del logo y la pestaña**](docs/ondas.png) puedes previsualizar las ondas y elegir **Sistema**, **Animadas** o **Fijas**. La opción predeterminada respeta la preferencia de reducir movimiento. El ajuste se guarda en este navegador y se aplica también a la pantalla de acceso. Las ondas siguen un ciclo independiente del audio. Algunos navegadores muestran un icono fijo o limitan la animación de las pestañas en segundo plano.
 
 Inicio, biblioteca y reproductor aprovechan el ancho de la ventana, incluso en monitores ultrapanorámicos. En teléfonos, los controles de navegación pasan al pie y la letra ocupa el centro. Pulsa la carátula para ampliarla.
 
-Escribe junto al logo de Surko para buscar canciones, álbumes o artistas. El botón **Buscar** enfoca el campo. En [**Biblioteca**](docs/busqueda.png), la consulta pasa al buscador ancho bajo las categorías. En teléfonos pequeños, toca la lupa junto al logo para escribir.
+Escribe junto al logo de Surko para buscar canciones, álbumes o artistas. En [**Biblioteca**](docs/busqueda.png), la consulta pasa al buscador ancho bajo las categorías. En teléfonos pequeños, toca la lupa junto al logo para escribir.
 
 **Inicio** muestra **Las más reproducidas**, **Reproducidas recientemente** y los álbumes **Recién añadidos**. Las dos primeras secciones incluyen hasta seis canciones distintas por cuenta. Pulsa una canción para reproducirla desde esa selección.
 
@@ -115,13 +115,13 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 - Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
-- En Docker la navegación ofrece **Inicio**, **Biblioteca**, **Buscar** y **Tu experiencia musical**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
+- En Docker la navegación ofrece **Inicio**, **Biblioteca** y **Tu experiencia musical**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
 - **Usa Surko en una red privada de confianza.** La conexión HTTP no cifra las contraseñas, códigos ni el audio. La transcodificación, la conexión con Spotify y YouTube Music y el cliente móvil nativo están pendientes. Esta versión tampoco garantiza reproducción sin pausas a nivel de muestra.
 
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.9.3 .
+docker build -t surko:0.9.4 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
