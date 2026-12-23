@@ -624,15 +624,22 @@ function App() {
     document.addEventListener('fullscreenchange', change)
     return () => document.removeEventListener('fullscreenchange', change)
   }, [])
-  useEffect(() => {
-    if (page === 'search')
-      document.querySelector<HTMLInputElement>('input[type=search]')?.focus()
+  const quickSearch = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (page === 'search') quickSearch.current?.focus()
   }, [page])
 
   const [tab, setTab] = useState(0)
   const [liked, like] = useState<number[]>([])
   const [onlyFav, filter] = useState(false)
   const [query, search] = useState('')
+  function startSearch(value: string) {
+    if (page !== 'search') {
+      filter(false)
+      navigate('search')
+    }
+    search(value)
+  }
 
   const file = useRef<HTMLInputElement>(null)
   const prefs = useRef<HTMLDialogElement>(null)
@@ -746,10 +753,36 @@ function App() {
       )}
       <header>
         <div className="bar">
-          <button className="brand" onClick={() => navigate('home')}>
-            <Mark />
-            surko
-          </button>
+          <div className="brand-area">
+            <button
+              className="brand"
+              aria-label="surko"
+              onClick={() => navigate('home')}
+            >
+              <Mark />
+              <span>surko</span>
+            </button>
+            {page !== 'library' && (
+              <label className="quick-search">
+                <Search />
+                <input
+                  ref={quickSearch}
+                  type="search"
+                  aria-label="Buscar"
+                  placeholder="Buscar"
+                  title="Buscar canción, álbum o artista"
+                  enterKeyHint="search"
+                  value={page === 'search' ? query : ''}
+                  onChange={(e) => startSearch(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      startSearch(e.currentTarget.value)
+                    }
+                  }}
+                />
+              </label>
+            )}
+          </div>
           <nav aria-label="Principal">
             <button
               aria-current={page === 'home' || playing ? 'page' : undefined}
@@ -774,10 +807,9 @@ function App() {
             <button
               aria-current={page === 'search' ? 'page' : undefined}
               onClick={() => {
-                navigate('search')
-                document
-                  .querySelector<HTMLInputElement>('input[type=search]')
-                  ?.focus()
+                if (page !== 'search')
+                  startSearch(page === 'library' ? query : '')
+                quickSearch.current?.focus()
               }}
             >
               <Search />
@@ -786,12 +818,12 @@ function App() {
             {server && (
               <button
                 className="experience-link"
-                aria-label="Tu experiencia musica"
+                aria-label="Tu experiencia musical"
                 aria-current={page === 'experience' ? 'page' : undefined}
                 onClick={() => navigate('experience')}
               >
                 <AudioLines />
-                <span>Tu experiencia musica</span>
+                <span>Tu experiencia musical</span>
                 <span>Experiencia</span>
               </button>
             )}
@@ -872,6 +904,8 @@ function App() {
               p={server}
               visible={browsing}
               searching={page === 'search'}
+              query={query}
+              search={search}
               now={() => {
                 navigate('playing')
                 setTab(0)
@@ -946,16 +980,18 @@ function App() {
               </button>
             </div>
             <div className="filters">
-              <label>
-                <Search />
-                <input
-                  type="search"
-                  placeholder="Busca una canción, artista o álbum"
-                  aria-label="Buscar"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-              </label>
+              {page === 'library' && (
+                <label>
+                  <Search />
+                  <input
+                    type="search"
+                    placeholder="Busca una canción, artista o álbum"
+                    aria-label="Buscar"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                </label>
+              )}
               <Tool
                 label="Solo favoritos"
                 active={onlyFav}

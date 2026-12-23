@@ -779,6 +779,7 @@ dialog .action {
   gap: 14px;
   margin-bottom: 12px;
 }
+.quick-search,
 .filters label {
   display: flex;
   align-items: center;
@@ -789,9 +790,43 @@ dialog .action {
   flex: 1;
   color: var(--dim);
 }
+.quick-search input,
 .filters input {
   width: 100%;
   min-width: 0;
+}
+.brand-area {
+  display: flex;
+  align-items: center;
+  gap: clamp(10px, 1.1vw, 20px);
+  min-width: 0;
+  margin-right: 16px;
+}
+.quick-search {
+  min-width: 0;
+  max-width: 146px;
+  height: 42px;
+  padding: 0 14px;
+  gap: 9px;
+  font-size: 14px;
+}
+.quick-search input::placeholder {
+  color: var(--dim);
+}
+.quick-search input {
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.quick-search:focus-within,
+.quick-search:has(input:not(:placeholder-shown)) {
+  max-width: 300px;
+}
+.quick-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.quick-search input:focus {
+  outline: none;
 }
 .songs,
 .signal {
@@ -1287,6 +1322,18 @@ dialog,
   z-index: 4;
 }
 
+@media (min-width: 761px) and (max-width: 1100px) {
+  .bar:has(.quick-search) {
+    grid-template-columns: minmax(240px, 1fr) auto minmax(max-content, 1fr);
+  }
+  .bar:has(.quick-search) .prefs {
+    margin-left: 16px;
+  }
+  .quick-search {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+}
 @media (max-width: 970px) {
   nav button {
     padding-inline: 10px;
@@ -1343,7 +1390,19 @@ dialog,
     padding-bottom: 9px;
   }
   .bar {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .brand-area {
+    margin-right: 10px;
+  }
+  .quick-search {
+    height: 40px;
+    padding: 0 10px;
+    font-size: 16px;
+    gap: 6px;
+  }
+  .quick-search:focus-within {
+    max-width: none;
   }
   .brand {
     font-size: 23px;
@@ -1641,6 +1700,28 @@ dialog,
     height: 44px;
   }
 }
+@media (max-width: 545px) {
+  .brand-area:has(input:focus) .brand span {
+    display: none;
+  }
+  .bar:has(.quick-search input:focus) .prefs {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .quick-search:not(:focus-within) {
+    flex: none;
+    width: 40px;
+    justify-content: center;
+    position: relative;
+    cursor: text;
+  }
+  .quick-search:not(:focus-within) input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+}
 @media (max-width: 375px) {
   nav button {
     font-size: 10px;
@@ -1706,7 +1787,7 @@ dialog,
   .immersive header {
     padding: 4px var(--pad);
   }
-  .immersive .brand {
+  .immersive .brand-area {
     display: none;
   }
   .immersive .bar {
@@ -2316,7 +2397,8 @@ dialog,
   flex: none;
   color: var(--accent);
 }
-.logo-motion small, .surko-version {
+.logo-motion small,
+.surko-version {
   display: block;
   margin-top: 3px;
   font-size: 12px;

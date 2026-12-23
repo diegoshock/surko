@@ -82,7 +82,7 @@ async function run(browser) {
   )
   assert.deepEqual(
     (await page.locator('nav button').allInnerTexts()).map((t) => t.trim()),
-    ['Inicio', 'Biblioteca', 'Buscar', 'Tu experiencia musica'],
+    ['Inicio', 'Biblioteca', 'Buscar', 'Tu experiencia musical'],
   )
   assert.equal(await page.locator('input[type=file]').count(), 0)
   await page.getByRole('button', { name: /Quitar archivos faltantes/ }).click()
@@ -102,7 +102,55 @@ async function run(browser) {
     .getByRole('heading', { name: 'Reproducidas recientemente' })
     .waitFor()
   await page.getByRole('heading', { name: 'Recién añadidos' }).waitFor()
-  await btn('Tu experiencia musica').click()
+  const searchBox = page.getByRole('searchbox', { name: 'Buscar' })
+  const quick = page.locator('header input[type=search]')
+  const results = page.locator('.track-row .song')
+  for (const width of [1366, 971, 841, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    assert.equal(await searchBox.count(), 1)
+    const brand = await page.locator('header .brand').boundingBox()
+    const box = await page.locator('.quick-search').boundingBox()
+    assert.ok(box.x > brand.x + brand.width)
+    assert.ok(
+      box.x + box.width <=
+        (await page.locator(width > 760 ? 'nav' : '.prefs').boundingBox()).x,
+    )
+    await quick.click()
+    await quick.pressSequentially('rio de luz')
+    await page.waitForFunction(
+      () =>
+        document.querySelectorAll('.track-row .song').length === 1 &&
+        document.querySelector('.catalog-list[aria-busy=false]'),
+    )
+    assert.match(await results.first().textContent(), /Río de luz/)
+    assert.ok(await quick.evaluate((el) => el === document.activeElement))
+    assert.equal(await searchBox.count(), 1)
+    await btn('Biblioteca').click()
+    assert.equal(await quick.count(), 0)
+    assert.equal(await searchBox.inputValue(), 'rio de luz')
+    await searchBox.fill('')
+    await results.nth(6).waitFor()
+    await btn('Inicio').click()
+  }
+  await page.setViewportSize({ width: 1366, height: 800 })
+  await btn('Biblioteca').click()
+  await btn('Listas').click()
+  await btn('Buscar').click()
+  await page.waitForFunction(
+    () =>
+      document.activeElement ===
+      document.querySelector('header input[type=search]'),
+  )
+  await btn('Listas').click()
+  await quick.fill('rio de luz')
+  await results.first().waitFor()
+  await btn('Tu experiencia musical').click()
+  await page
+    .getByRole('heading', { name: 'Tu experiencia musical', exact: true })
+    .waitFor()
+  assert.equal(await quick.inputValue(), '')
+  console.log('OK — búsqueda junto al logo, foco y traspaso a Biblioteca')
+
   await page.getByText('Minutos escuchados').waitFor()
   for (const width of [1366, 960, 810, 390, 320]) {
     await page.setViewportSize({ width, height: 800 })

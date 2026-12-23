@@ -146,7 +146,7 @@ export function Experience(props: Props & { library: () => void }) {
   return (
     <section className="experience">
       <div className="heading">
-        <h1>Tu experiencia musica</h1>
+        <h1>Tu experiencia musical</h1>
       </div>
       {status}
       {data && (

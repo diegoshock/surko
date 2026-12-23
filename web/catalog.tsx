@@ -296,6 +296,8 @@ export function Catalog({
   now,
   visible,
   searching,
+  query,
+  search,
   scan,
 }: {
   scan: LibraryScan
@@ -303,6 +305,8 @@ export function Catalog({
   now: () => void
   visible: boolean
   searching: boolean
+  query: string
+  search: (value: string) => void
 }) {
   const { user } = useAccount()
   const [view, setView] = useState<'tracks' | 'artists' | 'albums' | 'lists'>(
@@ -312,7 +316,6 @@ export function Catalog({
   const [smart, setSmart] = useState<Smart>()
   const [playlist, setPlaylist] = useState<string>()
   const [lists, setLists] = useState<Playlist[]>([])
-  const [query, search] = useState('')
   const [favorites, filter] = useState(false)
   const [offset, go] = useState(0)
   const [album, focus] = useState<Track>()
@@ -334,9 +337,12 @@ export function Catalog({
     if (searching) {
       browse('tracks')
       filter(false)
-      search('')
     }
   }, [searching])
+  useEffect(() => {
+    go(0)
+    if (searching && query && view === 'lists') browse('tracks')
+  }, [query])
   useEffect(() => {
     if (!visible) return
     const ac = new AbortController()
@@ -528,19 +534,18 @@ export function Catalog({
       ) : (
         <>
           <div className="filters">
-            <label>
-              <Search />
-              <input
-                type="search"
-                placeholder="Buscar canción, álbum o artista"
-                aria-label="Buscar"
-                value={query}
-                onChange={(e) => {
-                  search(e.target.value)
-                  go(0)
-                }}
-              />
-            </label>
+            {!searching && (
+              <label>
+                <Search />
+                <input
+                  type="search"
+                  placeholder="Buscar canción, álbum o artista"
+                  aria-label="Buscar"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+              </label>
+            )}
             <button
               aria-pressed={favorites}
               onClick={() => {
