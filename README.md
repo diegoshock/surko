@@ -8,7 +8,7 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.9.4
+## Surko Web 0.9.5
 
 En [**Temas → Ondas del logo y la pestaña**](docs/ondas.png) puedes previsualizar las ondas y elegir **Sistema**, **Animadas** o **Fijas**. La opción predeterminada respeta la preferencia de reducir movimiento. El ajuste se guarda en este navegador y se aplica también a la pantalla de acceso. Las ondas siguen un ciclo independiente del audio. Algunos navegadores muestran un icono fijo o limitan la animación de las pestañas en segundo plano.
 
@@ -29,6 +29,8 @@ Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en 
 **Biblioteca → Listas → Crear lista** genera una selección de hasta 60 pistas de toda la biblioteca del servidor. Puedes filtrar por género, incluir solo tus favoritos o elegir **Sin género** para las pistas sin etiqueta. **Variar artistas** elige una canción de cada artista antes de repetir. Revisa la duración, quita pistas o pulsa **Volver a mezclar**. Al guardar, la lista conserva ese orden y se puede editar como cualquier otra. Si añades música al NAS, las listas guardadas se mantienen tal como las dejaste.
 
 [Ver temas](docs/temas.png) · [Ver el creador de listas](docs/mezclas.png)
+
+[**Transición entre portadas**](docs/transicion.gif). Al cambiar de pista, Surko conserva la imagen anterior hasta que la siguiente esté lista. Las portadas se funden con un reflejo de cristal y los controles responden a cada pulsación con un brillo breve. Si falta una portada se usa una ilustración local. La opción de reducir movimiento del sistema desactiva estas animaciones.
 
 **Ahora suena** muestra la portada y la letra sincronizada. Pulsa un verso para saltar a esa parte de la canción. El botón de sincronización permite adelantar o retrasar la letra hasta cuatro segundos. Junto a la letra encontrarás la cola y los datos de audio. Los ajustes incluyen fundido de 0 a 12 segundos, velocidad de 0,5 a 2× y temporizador. Los controles multimedia del sistema dependen del navegador.
 
@@ -121,7 +123,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.9.4 .
+docker build -t surko:0.9.5 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -150,6 +152,7 @@ python3 tests/accounts.py
 python3 tests/library.py
 python3 tests/clients.py
 node tests/browser.cjs
+node tests/artwork.cjs
 node tests/smoke.cjs
 ```
 

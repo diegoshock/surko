@@ -207,17 +207,14 @@ export function sampleColors(image: HTMLImageElement, id: number) {
 export const Artwork = memo(function Artwork({
   t,
   small = false,
-  palette,
 }: {
   t: { art: number; remote?: { id: number } }
   small?: boolean
-  palette?: (colors: ReturnType<typeof sampleColors>) => void
 }) {
   const [missing, setMissing] = useState<number>()
   if (t.remote && missing !== t.remote.id)
     return (
       <img
-        onLoad={(e) => palette?.(sampleColors(e.currentTarget, t.remote!.id))}
         alt=""
         className="art"
         loading={small ? 'lazy' : 'eager'}

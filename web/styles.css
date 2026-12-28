@@ -300,11 +300,91 @@ nav button:hover {
     0 22px 55px #0005,
     0 0 0 1px #ffffff1a;
 }
-.hero .art {
+/* Keep the previous frame opaque underneath the incoming artwork. */
+.player-art,
+.cover-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  pointer-events: none;
+}
+.player-art .art {
+  display: block;
   width: 100%;
   height: 100%;
+}
+.hero .cover-layer,
+.art-dialog .cover-layer,
+.device .cover-layer {
+  background: #181615;
+}
+.hero .art,
+.art-dialog .art {
   object-fit: contain;
-  display: block;
+}
+.cover-layer + .cover-layer {
+  animation: cover-arrive 520ms cubic-bezier(0.22, 0.65, 0.25, 1) both;
+}
+:is(.hero, .art-dialog) .cover-layer + .cover-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    #fff1 43%,
+    #fff3 49%,
+    #fff1 52%,
+    transparent 68%
+  );
+  animation: cover-light 640ms ease-out both;
+}
+/* Backdrop images are translucent. Fade out the old tint before retiring it. */
+.ambience .cover-layer:first-child:not(:only-child) {
+  animation: backdrop-out 520ms ease both;
+}
+@keyframes backdrop-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cover-arrive {
+  from {
+    opacity: 0;
+    transform: scale(1.055);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes cover-light {
+  from {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.8;
+  }
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+@keyframes track-arrive {
+  from {
+    opacity: 0.55;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.caption .metadata,
+.lyrics {
+  animation: track-arrive 300ms ease-out;
 }
 .hero:after {
   content: '';
@@ -316,13 +396,8 @@ nav button:hover {
 .art-dialog {
   padding: 0;
   width: min(86vw, 80dvh);
+  aspect-ratio: 1;
   overflow: hidden;
-}
-.art-dialog .art {
-  width: 100%;
-  height: auto;
-  max-height: 80dvh;
-  object-fit: contain;
 }
 .art-dialog .tool {
   position: absolute;
@@ -687,7 +762,9 @@ input[type='range']::-moz-range-thumb {
 .songs button > div {
   min-width: 0;
 }
-.device .art {
+.device .player-art {
+  position: relative;
+  flex: none;
   width: 44px;
   height: 44px;
   border-radius: 11px;
@@ -1928,6 +2005,12 @@ dialog,
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  button:active {
+    transform: none;
+  }
+  .cover-layer + .cover-layer::after {
+    display: none;
+  }
   *,
   *::before,
   *::after {

@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react'
 import {
@@ -50,7 +51,8 @@ import {
   Headphones,
 } from 'lucide-react'
 import { AccessGate, Profile, useAccount } from './accounts'
-import { Mark, Artwork, sampleColors } from './art'
+import { Mark, Artwork } from './art'
+import { PlayerArt, usePlayerArt, type PlayerFrames } from './player-art'
 import { useLibraryScan } from './scan'
 import { Experience } from './activity'
 import { useTheme } from './themes'
@@ -64,6 +66,39 @@ const time = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
 const khz = (hz: number) => (hz / 1000).toLocaleString('es-ES') + ' kHz'
 const pc = (n: number) => ({ '--value': n * 100 + '%' }) as CSSProperties
+
+// Restart only the highlight on repeated taps. Keep the existing glass rim.
+function glassClick(event: ReactMouseEvent) {
+  if (!(event.target instanceof Element)) return
+  const control = event.target.closest<HTMLButtonElement>(
+    'nav button, .tabs button, .segments button, .tool, .play, .action, .filter, .scan',
+  )
+  if (
+    !control?.animate ||
+    matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    return
+  control
+    .getAnimations()
+    .find((effect) => effect.id === 'surko-glint')
+    ?.cancel()
+  const shadow = getComputedStyle(control).boxShadow
+  const base = shadow === 'none' ? '' : shadow + ', '
+  const rest = base + 'inset 0 0 0 #fff0, inset 0 0 0 #fff0'
+  control.animate(
+    [
+      { scale: '0.95', boxShadow: rest },
+      {
+        scale: '1.025',
+        boxShadow:
+          base + 'inset 0 1px 1px #ffffff75, inset 0 6px 15px #ffffff21',
+        offset: 0.32,
+      },
+      { scale: '1', boxShadow: rest },
+    ],
+    { id: 'surko-glint', duration: 340, easing: 'ease-out' },
+  )
+}
 
 function Tool({
   label,
@@ -91,14 +126,14 @@ function Tool({
 
 function ArtPanel({
   p,
-  palette,
+  frames,
   fav,
   like,
   showAudio,
   settings,
 }: {
   p: Player
-  palette: (colors: ReturnType<typeof sampleColors>) => void
+  frames: PlayerFrames
   fav: boolean
   like: () => void
   showAudio: () => void
@@ -110,6 +145,11 @@ function ArtPanel({
   const more = useRef<HTMLDivElement>(null)
   const cover = useRef<HTMLDialogElement>(null)
   const [expanded, expand] = useState(false)
+  const trackKey = t.remote?.id ?? p.index
+  useLayoutEffect(() => {
+    setMenu(false)
+    setLists(false)
+  }, [trackKey])
   useEffect(() => {
     if (!menu) return
     const close = (e: PointerEvent) => {
@@ -135,7 +175,7 @@ function ArtPanel({
           cover.current?.showModal()
         }}
       >
-        <Artwork t={t} palette={palette} />
+        <PlayerArt frames={frames} />
       </button>
       <dialog
         className="art-dialog"
@@ -144,13 +184,13 @@ function ArtPanel({
         onClose={() => expand(false)}
         onClick={() => cover.current?.close()}
       >
-        {expanded && <Artwork t={t} />}
+        {expanded && <PlayerArt frames={frames} />}
         <Tool label="Cerrar portada" onClick={() => cover.current?.close()}>
           <X />
         </Tool>
       </dialog>
       <div className="caption">
-        <div className="metadata">
+        <div className="metadata" key={trackKey}>
           <h1 title={t.title}>{t.title}</h1>
           <p title={t.album}>
             {t.artist}
@@ -679,16 +719,12 @@ function App() {
       window.removeEventListener('keydown', keys)
     }
   }, [])
-  const [color, override] = useState<{
-    id: number
-    accent: string
-    sky: string
-  }>()
-  const [base, shade] = themes[p.track.art]
-  const matched = color && color.id === p.track.remote?.id
   const { current, picker } = useTheme()
-  const accent = current.accent || (matched ? color.accent : base)
-  const sky = current.sky || (matched ? color.sky : shade)
+  const { frames, finishCover } = usePlayerArt(p.track)
+  const artwork = frames[frames.length - 1]
+  const [base, shade] = themes[artwork.art]
+  const accent = current.accent || artwork.colors?.accent || base
+  const sky = current.sky || artwork.colors?.sky || shade
   useEffect(() => {
     if (!('mediaSession' in navigator) || !p.tracks.length) return
     const ms = navigator.mediaSession
@@ -739,12 +775,14 @@ function App() {
         (playing ? 'immersive ' : '') +
         (p.playing ? 'on' : '')
       }
+      onClickCapture={glassClick}
+      onAnimationEnd={finishCover}
       data-theme={current.id}
       style={{ '--accent': accent, '--sky': sky } as CSSProperties}
     >
       {p.tracks.length > 0 && (
         <div className="ambience" aria-hidden="true">
-          <Artwork small t={p.track} />
+          <PlayerArt small frames={frames} />
         </div>
       )}
       <header>
@@ -911,8 +949,7 @@ function App() {
           <div className="stage">
             <ArtPanel
               p={p}
-              key={p.track.remote?.id ?? p.index}
-              palette={override}
+              frames={frames}
               showAudio={() => setTab(2)}
               settings={settings}
               fav={fav}
@@ -1011,7 +1048,7 @@ function App() {
                   if (playing) setTab(2)
                 }}
               >
-                {playing ? <Laptop /> : <Artwork t={p.track} small />}
+                {playing ? <Laptop /> : <PlayerArt small frames={frames} />}
                 <div>
                   <strong>{playing ? 'Este equipo' : p.track.title}</strong>
                   <p>
