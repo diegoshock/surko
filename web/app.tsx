@@ -719,7 +719,7 @@ function App() {
       window.removeEventListener('keydown', keys)
     }
   }, [])
-  const { current, picker } = useTheme()
+  const { current, glass, picker } = useTheme()
   const { frames, finishCover } = usePlayerArt(p.track)
   const artwork = frames[frames.length - 1]
   const [base, shade] = themes[artwork.art]
@@ -778,7 +778,15 @@ function App() {
       onClickCapture={glassClick}
       onAnimationEnd={finishCover}
       data-theme={current.id}
-      style={{ '--accent': accent, '--sky': sky } as CSSProperties}
+      data-glass={glass}
+      data-dark-cover={(playing && artwork.colors?.dark) || undefined}
+      style={
+        {
+          '--accent': accent,
+          '--sky': sky,
+          '--reflection': artwork.colors?.accent ?? '#dbeaff',
+        } as CSSProperties
+      }
     >
       {p.tracks.length > 0 && (
         <div className="ambience" aria-hidden="true">

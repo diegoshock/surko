@@ -196,17 +196,26 @@ nav,
   display: flex;
   align-items: center;
 }
-/* Only tint the surface. Keep labels and controls at full contrast. */
+/* A solid surface wins over the saved choice if the system requests it. */
+.app[data-glass='solid'] {
+  --solid-surface: #19181c;
+  --surface-filter: none;
+}
 @supports not (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   :root {
     --solid-surface: #19181c;
+    --glass-control: none;
+    --glass-fallback: block;
   }
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --solid-surface: #19181c;
+    --surface-filter: none;
+    --glass-control: none;
+    --glass-fallback: block;
   }
 }
 nav,
@@ -221,13 +230,13 @@ dialog,
   --density: 22%;
   --frost: blur(26px) saturate(1.5) brightness(0.78);
   background:
-    linear-gradient(145deg, #fffcf218, #ffffff04 65%, #ffffff0a),
+    var(--sheen, linear-gradient(145deg, #fffcf218, #ffffff04 65%, #ffffff0a)),
     var(
       --solid-surface,
       color-mix(in srgb, var(--tint) var(--density), transparent)
     );
-  -webkit-backdrop-filter: var(--frost);
-  backdrop-filter: var(--frost);
+  -webkit-backdrop-filter: var(--surface-filter, var(--frost));
+  backdrop-filter: var(--surface-filter, var(--frost));
   box-shadow: var(--rim);
   border: 1px solid #ffffff24;
 }
@@ -1062,8 +1071,50 @@ dialog {
 }
 dialog::backdrop {
   background: #07060847;
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: var(--surface-filter, blur(3px));
+  backdrop-filter: var(--surface-filter, blur(3px));
+}
+/* Keep a faint reflection even on wide screens, where the cover and the
+   centered panel may not overlap at all. Only the backdrop is filtered. */
+.app[data-glass='clear'] :is(dialog:not(.art-dialog), .popup) {
+  --density: 16%;
+  --frost: blur(8px) saturate(1.5) brightness(var(--panel-light, 0.39));
+  --sheen:
+    radial-gradient(
+      ellipse 85% 66% at 0 0,
+      color-mix(
+        in srgb,
+        var(--reflection) var(--reflection-strength, 12%),
+        transparent
+      ),
+      transparent
+    ),
+    linear-gradient(
+      135deg,
+      #ffffff09,
+      #ffffff02 52%,
+      color-mix(in srgb, var(--accent) 9%, transparent)
+    );
+  border-color: #ffffff38;
+  text-shadow: 0 1px 5px #0009;
+}
+.app[data-glass='clear'] .popup {
+  --panel-light: 0.33;
+}
+.app[data-dark-cover] :is(dialog, .popup) {
+  --panel-light: 0.66;
+  --reflection-strength: 19%;
+}
+.app[data-glass='clear'] dialog:not(.art-dialog)::backdrop {
+  background: #0706082b;
+  -webkit-backdrop-filter: var(--surface-filter, blur(1.5px));
+  backdrop-filter: var(--surface-filter, blur(1.5px));
+}
+.app[data-glass='clear']
+  :is(nav, .quick-search, .prefs .tool, .caption .tool, .segments) {
+  --sheen: linear-gradient(145deg, #fffcf218, #ffffff04 65%, #ffffff0a);
+  --density: 15%;
+  --frost: blur(14px) saturate(1.45) brightness(0.72);
 }
 dialog label {
   display: block;
@@ -2697,20 +2748,26 @@ option {
     #ff627f
   );
 }
-.logo-motion {
+.glass-control {
+  display: var(--glass-control, block);
+}
+.glass-fallback {
+  display: var(--glass-fallback, none);
+}
+.preference-heading {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 20px 0 12px;
-  padding-top: 16px;
+  margin: 14px 0 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--edge);
   font-size: 14px;
 }
-.logo-motion svg {
+.preference-heading svg {
   flex: none;
   color: var(--accent);
 }
-.logo-motion small,
+.preference-heading small,
 .surko-version {
   display: block;
   margin-top: 3px;
@@ -2719,10 +2776,10 @@ option {
 .surko-version {
   text-align: center;
 }
-.segments.wave-options {
+.themes .segments {
   width: 100%;
 }
-.wave-options button {
+.themes .segments button {
   flex: 1;
   padding: 0 3px;
 }

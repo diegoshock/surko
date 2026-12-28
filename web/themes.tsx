@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from 'react'
-import { Check, Palette, X } from 'lucide-react'
+import { Check, Layers, Palette, X } from 'lucide-react'
 import { useAccount } from './accounts'
 import { api, hosted } from './stream'
 import { preference, remember } from './lyrics'
@@ -23,8 +23,19 @@ const palettes = [
   { id: 'purple', label: 'Morado', accent: '#c99aff', sky: '#892df3' },
 ]
 
+const glassKey = 'surko.glass'
+const finishes = [
+  ['clear', 'Claro'],
+  ['frosted', 'Mate'],
+  ['solid', 'Sólido'],
+] as const
+
 export function useTheme() {
   const account = useAccount()
+  const [glass, setGlass] = useState(() => {
+    const saved = preference(glassKey)
+    return finishes.find(([id]) => id === saved)?.[0] ?? 'clear'
+  })
   const [waves, showWaves] = useState(motion)
   const [id, set] = useState(() =>
     hosted ? account.user.theme || 'auto' : preference('surko.theme') || 'auto',
@@ -96,7 +107,38 @@ export function useTheme() {
             </button>
           ))}
         </div>
-        <div className="logo-motion">
+        <div className="glass-control">
+          <div className="preference-heading">
+            <Layers />
+            <div>
+              <strong>Cristal de los menús</strong>
+              <small>Solo en este navegador</small>
+            </div>
+          </div>
+          <div
+            className="segments"
+            role="group"
+            aria-label="Cristal de los menús"
+          >
+            {finishes.map(([value, label]) => (
+              <button
+                key={value}
+                aria-pressed={glass === value}
+                onClick={() => {
+                  setGlass(value)
+                  remember(glassKey, value)
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="glass-fallback">
+          El sistema o el navegador limita la transparencia. Los menús se
+          muestran sólidos.
+        </p>
+        <div className="preference-heading logo-motion">
           <Mark />
           <div>
             <strong>Ondas del logo y la pestaña</strong>
@@ -140,5 +182,5 @@ export function useTheme() {
       </dialog>
     </>
   )
-  return { current, picker }
+  return { current, glass, picker }
 }

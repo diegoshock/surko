@@ -13,6 +13,7 @@ async function checkPanel(panel) {
   })
   assert.ok(alpha > 0 && alpha < 128, 'El panel debe dejar pasar el fondo')
   assert.match(blur, /blur\(/)
+  return alpha
 }
 
 async function checkBrand(page) {
@@ -283,9 +284,36 @@ async function run(browser) {
     await checkGlass()
     await checkPanel(panel)
   }
+  const clear = await checkPanel(panel)
+  assert.equal(await btn('Claro').getAttribute('aria-pressed'), 'true')
+  await btn('Mate').click()
+  assert.ok((await checkPanel(panel)) > clear)
   await page.reload()
   await page.locator('.app[data-theme="purple"]').waitFor()
   await btn('Temas').click()
+  assert.equal(await btn('Mate').getAttribute('aria-pressed'), 'true')
+  await btn('Sólido').click()
+  const solid = (el) => {
+    const s = getComputedStyle(el)
+    return s.backdropFilter === 'none' && s.backgroundColor.startsWith('rgb(')
+  }
+  assert.ok(await panel.evaluate(solid))
+  await btn('Claro').click()
+  assert.equal(await checkPanel(panel), clear)
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }],
+  })
+  await page.locator('.glass-fallback').waitFor()
+  assert.equal(await btn('Claro').count(), 0)
+  assert.ok(await panel.evaluate(solid))
+  await session.send('Emulation.setEmulatedMedia', { features: [] })
+  await session.detach()
+  await btn('Claro').waitFor()
+  assert.equal(await checkPanel(panel), clear)
+  console.log(
+    'OK — cristal claro, mate y sólido, persistencia y preferencias del sistema',
+  )
   await page.setViewportSize({ width: 320, height: 700 })
   assert.ok(
     await page

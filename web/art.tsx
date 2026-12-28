@@ -188,18 +188,23 @@ export function sampleColors(image: HTMLImageElement, id: number) {
   const pixels = ctx.getImageData(0, 0, 20, 20).data
   const rgb = [0, 0, 0]
   let weights = 0
+  let highlights = 0
   for (let i = 0; i < pixels.length; i += 4) {
     const [r, g, b, a] = pixels.subarray(i, i + 4)
+    // Use the existing cover sample to keep labels legible on pale artwork.
+    if (((0.2126 * r + 0.7152 * g + 0.0722 * b) * a) / 255 > 185) highlights++
     const chroma = Math.max(r, g, b) - Math.min(r, g, b)
     const weight = a * chroma * chroma
     weights += weight
     for (let c = 0; c < 3; c++) rgb[c] += weight * pixels[i + c]
   }
-  if (!weights) return undefined
+  const dark = highlights < canvas.width * canvas.height * 0.04
+  if (!weights) return { id, dark }
   const sky = rgb.map((v) => Math.round(v / weights))
   const accent = sky.map((v) => Math.round(128 + v * 0.495))
   return {
     id,
+    dark,
     sky: 'rgb(' + sky.join(',') + ')',
     accent: 'rgb(' + accent.join(',') + ')',
   }
