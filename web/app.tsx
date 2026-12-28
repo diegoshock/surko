@@ -71,7 +71,7 @@ const pc = (n: number) => ({ '--value': n * 100 + '%' }) as CSSProperties
 function glassClick(event: ReactMouseEvent) {
   if (!(event.target instanceof Element)) return
   const control = event.target.closest<HTMLButtonElement>(
-    'nav button, .tabs button, .segments button, .tool, .play, .action, .filter, .scan',
+    'nav button, .tabs button, .segments button, .tool, .play, .action, .filter, .scan, .swatches button, .device-link, .smart-card',
   )
   if (
     !control?.animate ||

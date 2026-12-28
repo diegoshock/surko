@@ -8,7 +8,9 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.9.5
+## Surko Web 0.9.6
+
+La navegación, las pestañas del reproductor y los paneles tienen transiciones breves. En [**Perfil**](docs/cristal.png), [**Ajustes de reproducción**](docs/ajustes-movil.png), **Temas** y el menú de la canción, el cristal deja ver los colores del fondo con cualquier tema. Surko respeta las preferencias del sistema para reducir el movimiento y, en navegadores compatibles, la transparencia.
 
 En [**Temas → Ondas del logo y la pestaña**](docs/ondas.png) puedes previsualizar las ondas y elegir **Sistema**, **Animadas** o **Fijas**. La opción predeterminada respeta la preferencia de reducir movimiento. El ajuste se guarda en este navegador y se aplica también a la pantalla de acceso. Las ondas siguen un ciclo independiente del audio. Algunos navegadores muestran un icono fijo o limitan la animación de las pestañas en segundo plano.
 
@@ -123,7 +125,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.9.5 .
+docker build -t surko:0.9.6 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

@@ -602,7 +602,7 @@ export function Catalog({
           {error && <p role="alert">{error}</p>}
           {songs.length > 0 ? (
             view !== 'tracks' ? (
-              <div className={'tiles ' + view} aria-busy={pending}>
+              <div key={view} className={'tiles ' + view} aria-busy={pending}>
                 {songs.map((song) => (
                   <button
                     key={song.remote!.id}

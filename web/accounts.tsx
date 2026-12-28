@@ -704,7 +704,7 @@ export function Profile({
       {section === 'devices' ? (
         <Devices close={back} />
       ) : (
-        <section className="devices account">
+        <section className="devices account" key={section}>
           <div className="heading">
             {section !== 'profile' && (
               <button className="tool" aria-label="Volver" onClick={back}>

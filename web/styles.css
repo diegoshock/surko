@@ -39,7 +39,8 @@ button {
   gap: 9px;
   transition:
     color 0.18s,
-    background 0.18s,
+    border-color 0.18s,
+    background-color 0.18s,
     transform 0.18s;
 }
 button:hover,
@@ -75,14 +76,21 @@ h1 {
 :root {
   --accent: #ffb77d;
   --sky: #a84624;
-  --glass: linear-gradient(145deg, #fffcf21a, #ffffff06), #18151378;
+  --tint: #181513;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --rim: inset 0 1px 0 #ffffff0d, 0 6px 24px #0002;
   --edge: #ffffff1a;
+}
+@property --sky {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #a84624;
 }
 body {
   background: #080808;
 }
 .app {
+  transition: --sky 360ms var(--ease-out);
   --pad: max(
     16px,
     min(1.45vw, 28px),
@@ -188,6 +196,19 @@ nav,
   display: flex;
   align-items: center;
 }
+/* Only tint the surface. Keep labels and controls at full contrast. */
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  :root {
+    --solid-surface: #19181c;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --solid-surface: #19181c;
+  }
+}
 nav,
 .quick-search,
 .prefs .tool,
@@ -195,12 +216,30 @@ nav,
 .popup,
 dialog,
 .segments,
+.transport,
 .gate form {
-  background: var(--glass);
-  backdrop-filter: blur(32px) saturate(1.35);
-  -webkit-backdrop-filter: blur(32px) saturate(1.35);
+  --density: 22%;
+  --frost: blur(26px) saturate(1.5) brightness(0.78);
+  background:
+    linear-gradient(145deg, #fffcf218, #ffffff04 65%, #ffffff0a),
+    var(
+      --solid-surface,
+      color-mix(in srgb, var(--tint) var(--density), transparent)
+    );
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
   box-shadow: var(--rim);
   border: 1px solid #ffffff24;
+}
+dialog,
+.popup,
+.gate form {
+  --density: 38%;
+  --frost: blur(28px) saturate(1.5) brightness(0.66);
+  --dim: #dfdadb;
+  box-shadow:
+    inset 0 1px 0 #ffffff17,
+    0 18px 56px #0004;
 }
 nav,
 .quick-search {
@@ -230,6 +269,29 @@ nav button,
 nav button[aria-current],
 .segments button[aria-pressed='true'] {
   color: white;
+}
+:is(nav, .segments, .tabs) button {
+  position: relative;
+  isolation: isolate;
+}
+:is(nav, .segments, .tabs) button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  transform: scale(0.88);
+  transition:
+    opacity 160ms,
+    transform 260ms var(--ease-out);
+}
+:is(nav, .segments, .tabs)
+  button:is([aria-current], [aria-pressed='true'])::after {
+  opacity: 1;
+  transform: none;
+}
+:is(nav, .segments) button::after {
   background: linear-gradient(120deg, #ffffff32, #ffffff20);
   box-shadow:
     inset 0 1px 2px #ffffff18,
@@ -453,7 +515,6 @@ nav button:hover {
   opacity: 0.85;
 }
 .caption .tool {
-  background-color: #ffffff09;
   border-color: #ffffff35;
 }
 .more {
@@ -468,7 +529,7 @@ nav button:hover {
   padding: 9px 16px;
   border-radius: 26px;
   z-index: 3;
-  background-color: #160f0b9e;
+  transform-origin: bottom right;
   color: #fdf5ef;
   max-height: 48dvh;
   overflow: auto;
@@ -501,11 +562,12 @@ aside {
   font-weight: 650;
   color: var(--ink);
   padding-inline: 17px;
-  position: relative;
 }
 .tabs button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
   color: var(--accent);
+}
+.tabs button::after {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
   box-shadow:
     inset 0 0 0 1px color-mix(in srgb, var(--accent) 23%, transparent),
     var(--rim);
@@ -691,11 +753,8 @@ footer {
   flex-direction: column-reverse;
   padding: 12px 22px 9px;
   border-radius: 24px;
-  background: linear-gradient(125deg, #ffffff09, #ffffff03), #14121188;
-  backdrop-filter: blur(28px) saturate(1.25);
-  -webkit-backdrop-filter: blur(28px) saturate(1.25);
-  border: 1px solid #ffffff1c;
-  box-shadow: var(--rim);
+  --density: 36%;
+  border-color: #ffffff1c;
 }
 .progress {
   display: grid;
@@ -827,7 +886,7 @@ input[type='range']::-moz-range-thumb {
   z-index: 2;
 }
 .app:not(.immersive) .transport {
-  background-color: #1e1a18de;
+  --density: 48%;
 }
 .app:not(.immersive) .device {
   color: white;
@@ -999,12 +1058,12 @@ dialog {
   padding: 28px;
   border-radius: 24px;
   border: 1px solid var(--edge);
-  background: #211d20;
   color: white;
 }
 dialog::backdrop {
-  background: #070608a8;
-  backdrop-filter: blur(10px);
+  background: #07060847;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
 }
 dialog label {
   display: block;
@@ -1022,7 +1081,7 @@ select {
   margin: 16px 0 0;
 }
 select {
-  background: #312e32;
+  background: #ffffff12;
   padding: 10px;
   border-radius: 10px;
 }
@@ -1047,7 +1106,6 @@ select {
   width: min(100%, 420px);
   padding: 38px 32px;
   border-radius: 24px;
-  background: #211915ce;
   border: 1px solid var(--edge);
 }
 .gate .brand {
@@ -1292,11 +1350,6 @@ img.art {
     padding: 24px;
   }
 }
-dialog,
-.gate form {
-  background: var(--glass);
-  background-color: #181413bc;
-}
 .home {
   width: calc(100% - 2 * var(--pad));
   min-width: 0;
@@ -1467,6 +1520,7 @@ dialog,
 }
 @media (max-width: 760px) {
   .app {
+    transition: --sky 360ms var(--ease-out);
     --pad: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
     --nav-bottom: max(8px, env(safe-area-inset-bottom));
     --nav-space: calc(71px + var(--nav-bottom));
@@ -1507,7 +1561,7 @@ dialog,
     right: var(--pad);
     padding: 4px;
     z-index: 5;
-    background-color: #161515df;
+    --density: 46%;
     border-radius: 27px;
     box-shadow: 0 4px 20px #0004;
   }
@@ -1622,6 +1676,7 @@ dialog,
     margin: 10px auto;
   }
   .popup {
+    transform-origin: top right;
     bottom: auto;
     top: calc(100% + 9px);
     max-height: 56dvh;
@@ -1941,6 +1996,7 @@ dialog,
     min-height: 30px;
   }
   .immersive .popup {
+    transform-origin: bottom right;
     top: auto;
     bottom: 0;
     max-height: 66dvh;
@@ -2004,6 +2060,143 @@ dialog,
     margin-right: 0;
   }
 }
+
+/* Animate each new view once, independently of playback and search updates. */
+@keyframes view-in {
+  from {
+    opacity: 0.45;
+    translate: 0 7px;
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    scale: 0.965;
+  }
+}
+@keyframes wave-in {
+  from {
+    scale: 1 0.3;
+    opacity: 0;
+  }
+}
+.home,
+.catalog,
+.experience,
+.subpage,
+.stage,
+.gate form {
+  animation: view-in 300ms var(--ease-out);
+}
+.catalog-list,
+.catalog .tiles,
+.smart-grid,
+.mix-banner,
+.mix-builder,
+.songs,
+.signal,
+.no-lyrics,
+.profile .devices,
+.profile form,
+.scan-result,
+.error {
+  animation: view-in 220ms var(--ease-out);
+}
+.highlight,
+.listening-panel {
+  animation: view-in 320ms var(--ease-out) backwards;
+}
+:is(.highlight, .listening-panel):nth-child(2) {
+  animation-delay: 45ms;
+}
+.highlight:nth-child(3) {
+  animation-delay: 90ms;
+}
+.experience-total .waveform {
+  animation: wave-in 550ms var(--ease-out);
+}
+.quick-search {
+  animation: unfold 210ms var(--ease-out);
+  transform-origin: left;
+  transition:
+    max-width 260ms var(--ease-out),
+    color 180ms;
+}
+.popup,
+dialog[open] {
+  animation: unfold 210ms var(--ease-out);
+}
+dialog[open]::backdrop {
+  animation: veil-in 180ms ease-out;
+}
+/* Native close still releases focus immediately. The enlarged cover is
+   unmounted on close, so never fade out an empty frame. */
+dialog:not([open], .art-dialog),
+dialog:not([open])::backdrop {
+  opacity: 0;
+  pointer-events: none;
+  interactivity: inert;
+  transition:
+    opacity 140ms ease-out,
+    display 140ms allow-discrete,
+    overlay 140ms allow-discrete;
+}
+/* A second modal takes over immediately, without overlapping controls. */
+.app:has(dialog[open]) dialog:not([open]),
+.app:has(dialog[open]) dialog:not([open])::backdrop {
+  transition: none;
+}
+@keyframes veil-in {
+  from {
+    opacity: 0;
+  }
+}
+.ambience {
+  transition: opacity 340ms ease;
+}
+.mix-switch i,
+.mix-switch i::before,
+.highlight-cover span {
+  transition:
+    transform 230ms var(--ease-out),
+    background-color 180ms,
+    color 180ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tiles .art,
+  .feature .art,
+  .highlight-cover .art,
+  .swatch,
+  .device-link svg:last-child,
+  .popup svg {
+    transition:
+      translate 260ms var(--ease-out),
+      scale 420ms var(--ease-out);
+  }
+  .feature:hover .art {
+    scale: 1.025;
+  }
+  .tiles button:hover .art,
+  .highlight-cover:hover .art {
+    translate: 0 -3px;
+  }
+  .swatches button:hover .swatch {
+    scale: 1.1;
+  }
+  .device-link:hover svg:last-child,
+  .popup button:hover svg {
+    translate: 3px 0;
+  }
+  .track-row {
+    transition: background-color 160ms;
+  }
+  .track-row:not(.labels):hover,
+  .device-link:hover,
+  .playlist:hover {
+    background-color: #ffffff0d;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   button:active {
     transform: none;
@@ -2013,7 +2206,8 @@ dialog,
   }
   *,
   *::before,
-  *::after {
+  *::after,
+  *::backdrop {
     transition: none !important;
     animation: none !important;
   }
@@ -2096,7 +2290,7 @@ dialog,
   width: 100%;
   min-width: 0;
 }
-.devices option {
+option {
   background: #211c1a;
 }
 .pair-field > div {
@@ -2404,9 +2598,6 @@ dialog,
 .app:not([data-theme='auto']) {
   --tint: color-mix(in srgb, var(--sky) 20%, #08090c);
   --dim: color-mix(in srgb, var(--accent) 14%, #b5b5be);
-  --glass:
-    linear-gradient(150deg, #ffffff11, #ffffff03),
-    color-mix(in srgb, var(--tint) 80%, transparent);
   background:
     radial-gradient(
       ellipse 83% 94% at 14% 0%,
@@ -2424,14 +2615,12 @@ dialog,
 .app:not([data-theme='auto']) .ambience {
   display: none;
 }
-.app:not([data-theme='auto']) :is(dialog, .popup, .transport) {
-  background: var(--glass);
-  background-color: color-mix(in srgb, var(--tint) 70%, #030306);
-}
 .app:not([data-theme='auto'])
   :is(nav button[aria-current], .segments button[aria-pressed='true']) {
-  background: color-mix(in srgb, var(--accent) 21%, transparent);
   color: var(--ink);
+}
+.app:not([data-theme='auto']) :is(nav, .segments) button::after {
+  background: color-mix(in srgb, var(--accent) 21%, transparent);
 }
 .prefs .theme-trigger {
   color: var(--accent);

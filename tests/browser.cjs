@@ -2,6 +2,19 @@ const assert = require('node:assert/strict')
 const { chromium } = require('playwright')
 const url = process.env.SURKO_URL || 'http://127.0.0.1:4690'
 const key = process.env.SURKO_TEST_PASSWORD
+// Verify the rendered background independently of the text and entrance fade.
+async function checkPanel(panel) {
+  const [alpha, blur] = await panel.evaluate((el) => {
+    const style = getComputedStyle(el)
+    const ctx = document.createElement('canvas').getContext('2d')
+    ctx.fillStyle = style.backgroundColor
+    ctx.fillRect(0, 0, 1, 1)
+    return [ctx.getImageData(0, 0, 1, 1).data[3], style.backdropFilter]
+  })
+  assert.ok(alpha > 0 && alpha < 128, 'El panel debe dejar pasar el fondo')
+  assert.match(blur, /blur\(/)
+}
+
 async function checkBrand(page) {
   const gif = await page.request.get(url + '/favicon.gif')
   assert.equal(gif.headers()['content-type'], 'image/gif')
@@ -73,7 +86,16 @@ async function run(browser) {
   await page.getByLabel('Usuario', { exact: true }).fill('admin')
   await page.getByLabel('Contraseña', { exact: true }).fill(key)
   await btn('Entrar').click()
+  await page.evaluate(() => {
+    window.openings = []
+    document.addEventListener('animationstart', (event) => {
+      if (event.target.matches('dialog') && !event.pseudoElement)
+        window.openings.push(event.target.getAttribute('aria-label'))
+    })
+  })
   await btn('Perfil').click()
+  await page.waitForFunction(() => window.openings.includes('Perfil'))
+  await checkPanel(page.locator('dialog[open]'))
   await page.waitForFunction(
     () =>
       document
@@ -95,7 +117,24 @@ async function run(browser) {
   await panel
     .getByText('No se encontraron nuevos archivos faltantes.')
     .waitFor()
+  // Open another panel before the outgoing profile has finished fading.
+  await panel.evaluate((el) => {
+    el.close()
+    document
+      .querySelector('button[aria-label="Ajustes de reproducción"]')
+      .click()
+  })
+  assert.equal(await page.locator('dialog:visible').count(), 1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await btn('Cerrar').click()
+  await btn('Ajustes de reproducción').click()
+  await checkPanel(panel)
+  assert.equal(
+    await panel.evaluate((el) => getComputedStyle(el).animationName),
+    'none',
+  )
+  await btn('Cerrar').click()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.setViewportSize({ width: 1366, height: 860 })
   await page.getByRole('heading', { name: 'Las más reproducidas' }).waitFor()
   await page
@@ -105,18 +144,6 @@ async function run(browser) {
   const searchBox = page.getByRole('searchbox', { name: 'Buscar' })
   const quick = page.locator('header input[type=search]')
   const checkGlass = async () => {
-    const glass = (element) => {
-      const style = getComputedStyle(element)
-      return [
-        style.backgroundImage,
-        style.backgroundColor,
-        style.backdropFilter,
-        style.border,
-        style.borderRadius,
-        style.boxShadow,
-        style.height,
-      ]
-    }
     const typography = (element) => {
       const style = getComputedStyle(element)
       return [style.fontWeight, style.fontSize, style.color]
@@ -125,10 +152,25 @@ async function run(browser) {
       await quick.evaluate(typography),
       await btn('Biblioteca').evaluate(typography),
     )
-    assert.deepEqual(
-      await page.locator('.quick-search').evaluate(glass),
-      await page.locator('nav').evaluate(glass),
-    )
+    // Compare both surfaces in the same frame while the theme interpolates.
+    const surfaces = await page
+      .locator('.quick-search, nav')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const style = getComputedStyle(element)
+          return [
+            style.backgroundImage,
+            style.backgroundColor,
+            style.backdropFilter,
+            style.border,
+            style.borderRadius,
+            style.boxShadow,
+            style.height,
+          ]
+        }),
+      )
+    assert.equal(surfaces.length, 2)
+    assert.deepEqual(...surfaces)
   }
   await checkGlass()
   const results = page.locator('.track-row .song')
@@ -239,6 +281,7 @@ async function run(browser) {
     await saved
     assert.equal(await btn(name).getAttribute('aria-pressed'), 'true')
     await checkGlass()
+    await checkPanel(panel)
   }
   await page.reload()
   await page.locator('.app[data-theme="purple"]').waitFor()
