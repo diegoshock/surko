@@ -180,6 +180,17 @@ admin.request("tracks/999999999/played", {}, 404)
 # Cumulative minutes and rankings are scoped to the authenticated account.
 anonymous.request("activity",status=401)
 anonymous.request("activity",{"milliseconds":60000},401)
+anonymous.request("artist?name=Vera+Norte",status=401)
+anonymous.request("artist/radio?name=Vera+Norte",status=401)
+anonymous.request(f"tracks/{track}/portrait",status=401)
+admin.request("artist?name=Nobody",status=404)
+admin.request("artist/radio?name=Nobody",status=404)
+artist_path = "artist?name=Vera+Norte"
+before_artist = admin.request(artist_path)
+assert before_artist["count"] == 4 and before_artist["albums"][0]["year"] == 2004
+assert {"Rock", "Indie", "Pop"} == set(before_artist["genres"])
+assert [p["name"] for p in before_artist["related"]] == ["Isla Sur"]
+assert not any(t["plays"] for t in second.request(artist_path)["top"])
 baseline = admin.request("activity")
 assert second.request("activity") == dict(milliseconds=0, plays=0, top=[], recent=[], artist=None, album=None)
 second.request("activity", {"milliseconds":0}, 400)
@@ -196,6 +207,13 @@ assert summary["recent"][0]["track"]["id"] == hours and len(summary["recent"]) =
 assert summary["artist"]["track"]["artist"] == "Vera Norte" and summary["artist"]["plays"] == 4
 assert summary["album"]["track"]["album"] == "A contraluz" and summary["album"]["plays"] == 4
 assert admin.request("activity") == baseline
+ranking = second.request(artist_path)["top"]
+assert [t["plays"] for t in ranking] == [2,2,0,0]
+assert not any(t["track"]["favorite"] for t in ranking)
+assert admin.request(artist_path) == before_artist
+radio = second.request("artist/radio?name=Vera+Norte")
+assert len({t["id"] for t in radio}) == len(radio) == 5
+assert [t["artist"] for t in radio[:2]] == ["Vera Norte", "Isla Sur"]
 
 admin.request("users/" + str(uid), {"enabled": False}, 204, "PATCH")
 second.request("status", status=401)

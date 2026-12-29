@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import time
+import tempfile
+import subprocess
 from urllib.parse import urlparse
 
 root = Path(os.environ["SURKO_FIXTURE"])
@@ -85,6 +87,31 @@ if cover.exists():
     assert request("GET",endpoint+"/cover")[1]==cover.read_bytes()
 else:
     request("GET",endpoint+"/cover",204)
+# An album with guest credits, a repeated track number on another disc and a
+# second album of the same name by a different artist.
+with tempfile.TemporaryDirectory(dir=music) as folder:
+    base = Path(folder)
+    for disc, number, artist, by in [(2,1,"Duo","Duo"),(1,2,"Guest","Duo"),(1,1,"Duo","Duo"),(1,1,"Solo","Solo")]:
+        path = base / by / "Live"
+        path.mkdir(parents=True,exist_ok=True)
+        subprocess.run(["ffmpeg","-loglevel","error","-i",str(file),"-map_metadata","-1","-c","copy",
+                        "-metadata","album=Live","-metadata","artist="+artist,"-metadata","album_artist="+by,
+                        "-metadata",f"disc={disc}","-metadata",f"track={number}",str(path/f"{disc}-{number}.flac")],check=True)
+    scan()
+    items = get("tracks?album=Live&album_artist=Duo")["items"]
+    assert [(t["disc"],t["number"]) for t in items] == [(1,1),(1,2),(2,1)]
+    assert get("artist?name=Duo")["count"] == 3
+    assert get("artist?name=Guest")["albums"][0]["track"]["album_artist"] == "Duo"
+    assert get("artist?name=Solo")["related"] == []
+    photo = base / "Duo/artist.png"
+    photo.write_bytes((Path(__file__).resolve().parents[1]/"docs/icon.png").read_bytes())
+    route = f"tracks/{items[0]['id']}/portrait"
+    assert request("GET",route)[1] == photo.read_bytes()
+    photo.unlink()
+    photo.symlink_to(Path(__file__).resolve().parents[1]/"docs/icon.png")
+    request("GET",route,204)
+scan()
+request("GET","artist?name=Duo",404)
 # Make changes only to a new fixture in this disposable test directory.
 extra = music / "temporary.flac"
 with extra.open("xb") as writer:

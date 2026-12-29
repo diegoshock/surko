@@ -61,6 +61,12 @@ import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
 import { DemoPlayer, Player } from './player'
 import { StreamPlayer, hosted } from './stream'
 import { Queue, RadioButton } from './queue'
+import {
+  albumPage,
+  artistPage,
+  type Explore,
+  type Destination,
+} from './discovery'
 import { Catalog, Home, PlaylistPicker, quality, setFavorite } from './catalog'
 
 const time = (s: number) =>
@@ -126,6 +132,7 @@ function Tool({
 }
 
 function ArtPanel({
+  explore,
   p,
   frames,
   fav,
@@ -134,6 +141,7 @@ function ArtPanel({
   openQueue,
   settings,
 }: {
+  explore: Explore
   p: Player
   frames: PlayerFrames
   fav: boolean
@@ -200,8 +208,24 @@ function ArtPanel({
         <div className="metadata" key={trackKey}>
           <h1 title={t.title}>{t.title}</h1>
           <p title={t.album}>
-            {t.artist}
-            {t.remote && t.album && <span> · {t.album}</span>}
+            {t.remote ? (
+              <>
+                <button onClick={() => explore(artistPage(t.artist))}>
+                  {t.artist}
+                </button>
+                {t.album && (
+                  <span>
+                    {' '}
+                    ·{' '}
+                    <button onClick={() => explore(albumPage(t))}>
+                      {t.album}
+                    </button>
+                  </span>
+                )}
+              </>
+            ) : (
+              t.artist
+            )}
           </p>
           {t.remote && (
             <button
@@ -679,7 +703,25 @@ function App() {
       : new DemoPlayer(refresh),
   )
   const server = p instanceof StreamPlayer ? p : null
-  const [page, navigate] = useState<Screen>(hosted ? 'home' : 'playing')
+  const [page, setPage] = useState<Screen>(hosted ? 'home' : 'playing')
+  const [trail, setTrail] = useState<
+    { dest: Destination; from: Screen; scroll: number }[]
+  >([])
+  function navigate(screen: Screen) {
+    setTrail([])
+    setPage(screen)
+  }
+  function explore(dest: Destination) {
+    setTrail([...trail, { dest, from: page, scroll: window.scrollY }])
+    setPage(page === 'search' ? 'search' : 'library')
+  }
+  function back() {
+    const last = trail.at(-1)
+    if (!last) return
+    setTrail(trail.slice(0, -1))
+    setPage(last.from)
+    requestAnimationFrame(() => window.scrollTo(0, last.scroll))
+  }
   const playing = page === 'playing'
   const browsing = page === 'library' || page === 'search'
   const [full, setFull] = useState(false)
@@ -708,6 +750,7 @@ function App() {
   const [onlyFav, filter] = useState(false)
   const [query, search] = useState('')
   function startSearch(value: string) {
+    setTrail([])
     if (page !== 'search') {
       filter(false)
       navigate('search')
@@ -960,6 +1003,7 @@ function App() {
         )}
         {page === 'home' && (
           <Home
+            explore={explore}
             openQueue={openQueue}
             scan={scan}
             p={p}
@@ -970,6 +1014,9 @@ function App() {
         {server && (
           <div className="browser" hidden={!browsing}>
             <Catalog
+              explore={explore}
+              detail={trail.at(-1)?.dest}
+              back={back}
               openQueue={openQueue}
               scan={scan}
               p={server}
@@ -997,6 +1044,7 @@ function App() {
         {playing && !!p.tracks.length && (
           <div className="stage">
             <ArtPanel
+              explore={explore}
               p={p}
               frames={frames}
               showAudio={() => setTab(2)}

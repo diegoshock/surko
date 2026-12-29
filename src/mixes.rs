@@ -25,7 +25,7 @@ pub struct Genre {
 }
 
 // A track may have multiple tags. Don't split slashes in names like Pop/Rock.
-fn tags(raw: &str) -> BTreeMap<String, &str> {
+pub(crate) fn tags(raw: &str) -> BTreeMap<String, &str> {
     let mut result = BTreeMap::new();
     for tag in raw
         .split([';', '|'])
@@ -134,6 +134,21 @@ pub async fn preview(
     .await
 }
 
+pub(crate) fn register_shared_genre(
+    db: &Connection,
+    genres: HashSet<String>,
+) -> rusqlite::Result<()> {
+    db.create_scalar_function(
+        "shared_genre",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        move |ctx| {
+            let other = ctx.get::<String>(0)?;
+            Ok(!genres.is_empty() && tags(&other).keys().any(|key| genres.contains(key)))
+        },
+    )
+}
+
 // Reuse the smart-list ordering for both clients. A missing genre never
 // counts as a match. Subsonic asks for matches only, the web radio may
 // continue with less recently played songs from the rest of the library.
@@ -156,15 +171,7 @@ pub fn related(
     };
     smart::reset_selection(db)?;
     let genres: HashSet<_> = tags(&raw).into_keys().filter(|s| !s.is_empty()).collect();
-    db.create_scalar_function(
-        "shared_genre",
-        1,
-        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        move |ctx| {
-            let other = ctx.get::<String>(0)?;
-            Ok(!genres.is_empty() && tags(&other).keys().any(|key| genres.contains(key)))
-        },
-    )?;
+    register_shared_genre(db, genres)?;
     db.execute(
         "INSERT INTO temp.chosen(pick)
          WITH pool AS MATERIALIZED (

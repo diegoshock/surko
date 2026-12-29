@@ -219,6 +219,13 @@ try:
         os.link(source, file)
         created.append(file)
     scan()
+    album_path = "tracks?album=A+contraluz&album_artist=Vera+Norte"
+    album = web(album_path)
+    assert album["total"] == 504 and len(album["items"]) == 300
+    remaining = web(album_path + "&offset=300")["items"]
+    assert len({t["id"] for t in album["items"] + remaining}) == 504
+    mix = web("artist/radio?name=Vera+Norte")
+    assert len({t["id"] for t in mix}) == len(mix) == 30
     # A full preview of the indexed catalog, including results past the first page.
     assert len(smart_ids("weekly")) == 30
     assert len(set(smart_ids("daily"))) == 30

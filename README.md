@@ -8,7 +8,20 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.1.0
+## Surko Web 1.2.0
+
+### Artistas y álbumes
+
+Abre **Biblioteca → Artistas** o pulsa el nombre del artista en **Ahora suena**. Encontrarás su discografía, sus géneros principales y las cinco canciones que más has escuchado de ese artista. Si todavía no hay reproducciones registradas, verás **Para empezar**. Usa **Volver** para regresar a la selección anterior.
+
+![Página de artista con una discografía de prueba](docs/artista.png)
+
+- **Radio de artista** crea una cola nueva de hasta 30 pistas. Empieza por el artista elegido y alterna su música con otros intérpretes que compartan algún género. Da prioridad a canciones que llevan tiempo sin sonar. Si faltan géneros coincidentes, usa la música del propio artista.
+- **Artistas relacionados** muestra hasta ocho nombres de tu biblioteca según los géneros compartidos y los intérpretes presentes en los álbumes del artista. Los cálculos se hacen en el servidor con las etiquetas del catálogo. Los nombres se respetan tal como están escritos, incluidos los créditos conjuntos.
+- **Álbumes** se agrupan por título y artista del álbum. Si hay varios discos, Surko ordena por disco y número de pista. La ficha incluye los intérpretes por canción, año y géneros disponibles, duración y calidad de los archivos. En **Recién añadidos**, pulsar una portada abre la ficha. **Reproducir** y **Aleatorio** actúan sobre la página actual. Cada página de álbum admite 300 canciones. En la ficha del artista, **Reproducir** toma hasta 300 pistas.
+- **Fotos locales** se pueden guardar como `artist.jpg`, `artist.jpeg`, `artist.png` o `artist.webp` de hasta 8 MiB en la carpeta del álbum o un nivel más arriba. Por ejemplo, usa `/music/Vera Norte/artist.jpg` junto a la carpeta `/music/Vera Norte/A contraluz/`. Si no hay foto, Surko muestra una portada. Los fondos toman sus colores de las carátulas.
+
+[Artista en el teléfono](docs/artista-movil.png) · [Álbum en el teléfono](docs/album-movil.png)
 
 ### Continúa donde lo dejaste
 
@@ -150,7 +163,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 
 - Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. Protege `surko.sqlite3` y sus copias de seguridad, que contienen datos de cuentas y secretos de autenticación. Las sesiones web caducan a los siete días o al reiniciar el servidor.
 - El escáner recorre las carpetas al arrancar y al pulsar **Escanear**. Omite los nombres ocultos y los enlaces simbólicos. Compara tamaño y fecha de modificación antes de leer las etiquetas con Lofty. Las rutas conservan los favoritos al actualizar el archivo. Una pista movida o renombrada se considera nueva.
-- La búsqueda ignora tildes y mayúsculas. Pulsa un título de álbum para reducir los resultados. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas del catálogo o 300 en una lista guardada.
+- La búsqueda ignora tildes y mayúsculas. Pulsa el título de un álbum para abrir su ficha. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas del catálogo o 300 en una lista guardada.
 - Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
@@ -160,7 +173,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.1.0 .
+docker build -t surko:1.2.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -191,6 +204,7 @@ python3 tests/clients.py
 node tests/browser.cjs
 node tests/queue.cjs
 node tests/resume.cjs
+node tests/discovery.cjs
 node tests/artwork.cjs
 node tests/smoke.cjs
 ```

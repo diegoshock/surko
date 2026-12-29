@@ -4050,3 +4050,271 @@ option {
     padding: 20px;
   }
 }
+
+/* Collection pages keep the theme controls and borrow light from the cover. */
+.caption p button {
+  display: inline;
+  font: inherit;
+  letter-spacing: inherit;
+  text-shadow: inherit;
+}
+.caption p button:hover,
+.detail-by:hover {
+  text-decoration: underline;
+}
+.detail-back {
+  font-size: 14px;
+  gap: 4px;
+  color: var(--dim);
+  margin: 0 0 10px;
+  min-height: 34px;
+}
+.detail-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: clamp(22px, 3vw, 56px);
+  padding: clamp(24px, 2.5vw, 44px);
+  border-radius: 28px;
+  border: 1px solid var(--edge);
+  background: #151316;
+  animation: view-in 300ms var(--ease-out);
+}
+.detail-sky,
+.detail-sky:after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.detail-sky .art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.18);
+  filter: blur(30px) saturate(1.4);
+}
+.detail-sky:after {
+  content: '';
+  z-index: 0;
+  background:
+    linear-gradient(100deg, #09071155, #070509bd 32%, #07050986 65%, #09071144),
+    linear-gradient(0deg, #08060a96, transparent);
+}
+.detail-art {
+  width: clamp(190px, 16vw, 278px);
+  flex: none;
+  aspect-ratio: 1;
+  position: relative;
+}
+.detail-art .art {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  object-fit: cover;
+  box-shadow: 0 15px 36px #0006;
+  outline: 1px solid #fff2;
+  outline-offset: -1px;
+}
+.detail-artist .detail-art .art {
+  border-radius: 50%;
+}
+.detail-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail-info h1 {
+  font-size: clamp(36px, 4vw, 70px);
+  line-height: 1.06;
+  letter-spacing: -0.055em;
+  margin: 9px 0;
+  outline: none;
+  text-wrap: balance;
+}
+.detail-label,
+.disc-number,
+.detail-buttons {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.detail-label,
+.disc-number {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+}
+.detail-label svg,
+.disc-number svg,
+.detail-by svg {
+  width: 17px;
+  height: 17px;
+}
+.detail-by {
+  font-size: 18px;
+  gap: 3px;
+  font-weight: 650;
+  text-align: left;
+}
+.detail-info p,
+.detail-quality {
+  font-size: 14px;
+  line-height: 1.45;
+  margin-top: 7px;
+  color: #ffffffcf;
+}
+.detail-quality {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.detail-buttons {
+  margin-top: 23px;
+  flex-wrap: wrap;
+}
+.detail-glass {
+  border: 1px solid #ffffff40;
+  background: #ffffff14;
+  backdrop-filter: blur(15px);
+  border-radius: 30px;
+  padding: 10px 17px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.catalog .detail-buttons button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+}
+.detail-buttons .lucide {
+  width: 17px;
+  height: 17px;
+}
+.detail-glass:hover {
+  background: #fff2;
+  color: white;
+}
+.detail-buttons .action:hover {
+  color: #181114;
+  filter: brightness(1.08);
+}
+.artist-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0 clamp(24px, 4vw, 70px);
+}
+.discovery h2 {
+  font-size: clamp(20px, 1.7vw, 26px);
+  letter-spacing: -0.04em;
+  margin: 28px 0 16px;
+}
+.peers {
+  grid-column: 1/-1;
+}
+.discovery .tiles {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 18px;
+}
+@media (min-width: 1240px) {
+  .discography .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+}
+.discovery .tiles .art {
+  object-fit: cover;
+}
+.peers .tiles button {
+  text-align: center;
+}
+.disc-number {
+  margin: 22px 0 12px;
+}
+.track-number {
+  color: var(--dim);
+  font-size: 14px;
+  min-width: 28px;
+  text-align: center;
+}
+.album-layout .track-row .song p {
+  display: none;
+}
+@media (min-width: 761px) {
+  .artist-layout .track-row {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 42px 34px 34px;
+    gap: 10px;
+  }
+  .artist-layout .format {
+    display: none;
+  }
+  .album-layout .track-row {
+    grid-template-columns:
+      minmax(0, 2fr) minmax(0, 1fr) minmax(155px, 1fr)
+      48px 36px 36px;
+  }
+}
+@media (max-width: 1100px) {
+  .artist-layout {
+    display: block;
+  }
+}
+@media (max-width: 760px) {
+  .detail-hero {
+    flex-direction: column;
+    text-align: center;
+    gap: 16px;
+    padding: 22px 12px;
+    border-radius: 21px;
+  }
+  .detail-art {
+    width: clamp(125px, 38vw, 184px);
+  }
+  .detail-label,
+  .detail-buttons {
+    justify-content: center;
+  }
+  .detail-info {
+    width: 100%;
+  }
+  .detail-info h1 {
+    font-size: clamp(27px, 7.5vw, 36px);
+  }
+  .detail-info p,
+  .detail-label,
+  .detail-quality {
+    font-size: 12px;
+  }
+  .detail-by {
+    font-size: 16px;
+  }
+  .detail-buttons {
+    margin-top: 16px;
+    gap: 7px;
+  }
+  .catalog .detail-buttons button {
+    font-size: 13px;
+    gap: 6px;
+    padding: 10px 13px;
+  }
+  .discovery .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
+    gap: 15px;
+  }
+  .album-layout .track-row .album {
+    margin-left: 39px;
+    font-size: 12px;
+  }
+  .album-layout .track-row .song {
+    min-height: 38px;
+  }
+  .album-layout .track-row .track-number {
+    align-self: center;
+  }
+}
+@media (max-width: 370px) {
+  .catalog .detail-buttons button {
+    font-size: 12px;
+    padding: 9px;
+    gap: 4px;
+  }
+}

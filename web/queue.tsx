@@ -9,8 +9,11 @@ import {
   ListEnd,
   ListStart,
   Radio,
+  Disc3,
+  Mic2,
   X,
 } from 'lucide-react'
+import { albumPage, artistPage, type Explore } from './discovery'
 import { Artwork } from './art'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 import type { Track } from './music'
@@ -67,6 +70,7 @@ export function RadioButton({ p, track, openQueue }: Actions) {
 }
 
 export function SongActions({
+  explore,
   p,
   track,
   openQueue,
@@ -74,6 +78,7 @@ export function SongActions({
   lists,
   added,
 }: Actions & {
+  explore: Explore
   added: (next: boolean) => void
   close: () => void
   lists: () => void
@@ -119,6 +124,24 @@ export function SongActions({
           </button>
         </>
       )}
+      <button
+        onClick={() => {
+          close()
+          explore(artistPage(track.artist))
+        }}
+      >
+        <Mic2 />
+        Ver artista
+      </button>
+      <button
+        onClick={() => {
+          close()
+          explore(albumPage(track))
+        }}
+      >
+        <Disc3 />
+        Ver álbum
+      </button>
       <button onClick={lists}>
         <ListPlus />
         Añadir a una lista

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { Fragment, useState, useRef, useEffect } from 'react'
 import {
   AudioLines,
   Ellipsis,
@@ -17,6 +17,15 @@ import {
 } from 'lucide-react'
 import { type LibraryScan, missingText } from './scan'
 import { ListeningRows } from './activity'
+import {
+  Discovery,
+  Portrait,
+  albumPage,
+  artistPage,
+  type Explore,
+  type Destination,
+  type SongList,
+} from './discovery'
 import { Resume } from './resume'
 import { SongActions } from './queue'
 import { DailyMix, SmartLists, smartLists, type Smart } from './smart'
@@ -168,12 +177,14 @@ export function PlaylistPicker({
 }
 
 export function Home({
+  explore,
   p,
   openQueue,
   now,
   library,
   scan,
 }: {
+  explore: Explore
   scan: LibraryScan
   p: Player
   openQueue: () => void
@@ -295,7 +306,10 @@ export function Home({
           <h2>{hosted ? 'Recién añadidos' : 'Álbumes de muestra'}</h2>
           <div className="tiles">
             {recent.map((t, i) => (
-              <button key={i} onClick={() => play(t)}>
+              <button
+                key={i}
+                onClick={() => (t.remote ? explore(albumPage(t)) : play(t))}
+              >
                 <Artwork t={t} small />
                 <b>{t.album}</b>
                 <p>{t.remote?.album_artist || t.artist}</p>
@@ -309,6 +323,9 @@ export function Home({
 }
 
 export function Catalog({
+  explore,
+  detail,
+  back,
   p,
   openQueue,
   now,
@@ -318,6 +335,9 @@ export function Catalog({
   search,
   scan,
 }: {
+  explore: Explore
+  detail?: Destination
+  back: () => void
   scan: LibraryScan
   p: StreamPlayer
   openQueue: () => void
@@ -331,7 +351,6 @@ export function Catalog({
   const [view, setView] = useState<'tracks' | 'artists' | 'albums' | 'lists'>(
     'tracks',
   )
-  const [artist, setArtist] = useState<string>()
   const [smart, setSmart] = useState<Smart>()
   const [playlist, setPlaylist] = useState<string>()
   const pageSize = playlist ? 300 : 60
@@ -344,7 +363,6 @@ export function Catalog({
   const [lists, setLists] = useState<Playlist[]>([])
   const [favorites, filter] = useState(false)
   const [offset, go] = useState(0)
-  const [album, focus] = useState<Track>()
   const { info, busy, rescan } = scan
   const [options, setOptions] = useState<Track>()
   const [listTrack, setListTrack] = useState<Track>()
@@ -354,8 +372,7 @@ export function Catalog({
   const [error, notify] = useState('')
   const [pending, wait] = useState(true)
   function browse(next: typeof view) {
-    focus(undefined)
-    setArtist(undefined)
+    if (view !== next) setSongs([])
     setPlaylist(undefined)
     setSmart(undefined)
     setView(next)
@@ -372,7 +389,7 @@ export function Catalog({
     if (searching && query && view === 'lists') browse('tracks')
   }, [query])
   useEffect(() => {
-    if (!visible) return
+    if (!visible || detail) return
     const ac = new AbortController()
     wait(true)
     const timer = window.setTimeout(
@@ -396,11 +413,6 @@ export function Catalog({
           })
           if (smart) params.set('smart', smart)
           if (playlist) params.set('playlist', playlist)
-          if (artist) params.set('artist', artist)
-          if (album?.remote) {
-            params.set('album', album.album)
-            params.set('album_artist', album.remote.album_artist)
-          }
           const data: Page = await (
             await api('tracks?' + params, { signal: ac.signal })
           ).json()
@@ -426,13 +438,12 @@ export function Catalog({
     }
   }, [
     visible,
+    detail,
     load,
     view,
-    artist,
     playlist,
     smart,
     query,
-    album,
     favorites,
     offset,
     info?.revision,
@@ -440,14 +451,10 @@ export function Catalog({
   ])
   if (!visible) return null
   const play = (i: number) => {
-    p.queue(
-      songs,
-      i,
-      smart ? smartLists[smart].title : playlist || album?.album || artist,
-    )
+    p.queue(songs, i, smart ? smartLists[smart].title : playlist)
     now()
   }
-  const queryActive = !!(album || artist || playlist || favorites || query)
+  const queryActive = !!(playlist || favorites || query)
   const shuffle = () => {
     const queue = [...songs]
     for (let n = queue.length - 1; n > 0; n--) {
@@ -456,6 +463,104 @@ export function Catalog({
     }
     p.queue(queue, 0)
     now()
+  }
+  const amountPlays = (count: number) =>
+    count === 1
+      ? '1 reproducción'
+      : count.toLocaleString('es-ES') + ' reproducciones'
+  const renderRows = ({ tracks, source, counts, album }: SongList) => {
+    const multidisc = album && tracks.some((t) => t.remote!.disc > 1)
+    return (
+      <div aria-busy={!detail && pending} className="catalog-list">
+        {!detail && (
+          <div className="track-row labels">
+            <span>Canción</span>
+            <span>Álbum</span>
+            <span>Formato</span>
+            <span>Duración</span>
+          </div>
+        )}
+        {tracks.map((song, i) => {
+          const t = song.remote!
+          const selected = p.track.remote?.id === t.id
+          return (
+            <Fragment key={t.id}>
+              {album && multidisc && t.disc !== tracks[i - 1]?.remote?.disc && (
+                <h3 className="disc-number">
+                  <Disc3 />
+                  Disco {t.disc}
+                </h3>
+              )}
+              <div className={'track-row' + (selected ? ' chosen' : '')}>
+                <button
+                  className="song"
+                  onClick={() => {
+                    if (detail) p.repeat = false
+                    p.queue(tracks, i, source)
+                    now()
+                  }}
+                >
+                  {album ? (
+                    <span className="track-number">{t.number || i + 1}</span>
+                  ) : (
+                    <Artwork t={song} small />
+                  )}
+                  <div>
+                    <b>{song.title}</b>
+                    <p>{counts ? amountPlays(counts[i]) : song.artist}</p>
+                  </div>
+                  {selected && <AudioLines />}
+                </button>
+                <button
+                  className="album"
+                  title={
+                    album
+                      ? 'Ver artista ' + song.artist
+                      : 'Ver álbum ' + song.album
+                  }
+                  onClick={() =>
+                    explore(album ? artistPage(song.artist) : albumPage(song))
+                  }
+                >
+                  {album ? song.artist : song.album}
+                </button>
+                <span className="format" title={quality(song)}>
+                  {album
+                    ? quality(song)
+                    : t.format +
+                      (t.bits && t.bits > 16 ? ' · ' + t.bits + ' bits' : '')}
+                </span>
+                <time>{formatTime(song.length)}</time>
+                <button
+                  className="tool"
+                  aria-label={
+                    (t.favorite
+                      ? 'Quitar de favoritos '
+                      : 'Añadir a favoritos ') + song.title
+                  }
+                  aria-pressed={t.favorite}
+                  onClick={async () => {
+                    await setFavorite(p, song)
+                    if (favorites || smart === 'millennial')
+                      refresh((n) => n + 1)
+                  }}
+                >
+                  <Star fill={t.favorite ? 'currentColor' : 'none'} />
+                </button>
+                <button
+                  className="song-more"
+                  disabled={!detail && pending}
+                  aria-label={'Opciones de ' + song.title}
+                  onClick={() => setOptions(song)}
+                >
+                  <Ellipsis />
+                </button>
+              </div>
+            </Fragment>
+          )
+        })}
+      </div>
+    )
   }
   const fmt = (n: number) => n.toLocaleString('es-ES')
   return (
@@ -475,6 +580,7 @@ export function Catalog({
       )}
       {options && (
         <SongActions
+          explore={explore}
           p={p}
           track={options}
           added={(next) =>
@@ -497,317 +603,272 @@ export function Catalog({
           }}
         />
       )}
-      <div className="heading">
-        <div>
-          <h1>
-            {(smart && smartLists[smart].title) ||
-              album?.album ||
-              artist ||
-              playlist ||
-              (searching ? 'Buscar' : 'Biblioteca')}
-          </h1>
-          <p>
-            {results
-              ? fmt(results.songs) +
-                (results.songs === 1 ? ' pista · ' : ' pistas · ') +
-                fmt(results.albums) +
-                (results.albums === 1 ? ' álbum · ' : ' álbumes · ') +
-                fmt(results.artists) +
-                (results.artists === 1 ? ' artista' : ' artistas')
-              : view === 'lists'
-                ? 'Tus listas de reproducción'
-                : 'Leyendo catálogo…'}
-          </p>
-        </div>
-        {user.admin && (
-          <button className="scan" onClick={rescan} disabled={busy}>
-            <RefreshCw />
-            {busy ? 'Escaneando…' : 'Escanear'}
-          </button>
-        )}
-      </div>
-      {scan.error && <p role="alert">{scan.error}</p>}
-      {info &&
-        (busy || info.skipped > 0 || info.failed || info.missing > 0) && (
-          <p className="report" role="status">
-            {info.failed
-              ? 'Escaneo incompleto. Revisa los permisos y el registro. '
-              : ''}
-            {busy ? info.visited + ' archivos revisados. ' : ''}
-            {!busy && info.missing > 0 ? missingText(info.missing) + ' ' : ''}
-            {info.skipped
-              ? (info.skipped === 1
-                  ? 'Se omitió un elemento.'
-                  : 'Se omitieron ' + info.skipped + ' elementos.') +
-                ' Consulta el registro del contenedor.'
-              : ''}
-          </p>
-        )}
-      <div className="segments">
-        {(
-          [
-            ['tracks', 'Canciones'],
-            ['artists', 'Artistas'],
-            ['albums', 'Álbumes'],
-            ['lists', 'Listas'],
-          ] as const
-        ).map(([v, label]) => (
-          <button
-            key={v}
-            aria-pressed={view === v}
-            onClick={() => {
-              browse(v)
-              search('')
-              filter(false)
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {view === 'lists' ? (
-        <div>
-          <SmartLists
-            open={(kind) => {
-              browse('tracks')
-              search('')
-              filter(false)
-              setSmart(kind)
-            }}
-          />
-          <Mixes
-            open={(name) => {
-              browse('tracks')
-              search('')
-              filter(false)
-              setPlaylist(name)
-            }}
-          />
-          {lists.map((l) => (
-            <button
-              className="playlist"
-              key={l.name}
-              onClick={() => {
-                browse('tracks')
-                setPlaylist(l.name)
-              }}
-            >
-              <ListMusic />
-              {l.name}
-              <small>{l.count}</small>
-              <ChevronRight />
-            </button>
-          ))}
-          {error && <p role="alert">{error}</p>}
-        </div>
+      {detail ? (
+        <Discovery
+          key={JSON.stringify(detail)}
+          dest={detail}
+          back={back}
+          explore={explore}
+          p={p}
+          now={now}
+          openQueue={openQueue}
+          rows={renderRows}
+          revision={info?.revision}
+        />
       ) : (
         <>
-          <div className="filters">
-            {!searching && (
-              <label>
-                <Search />
-                <input
-                  type="search"
-                  placeholder="Buscar canción, álbum o artista"
-                  aria-label="Buscar"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
-              </label>
-            )}
-            <button
-              aria-pressed={favorites}
-              onClick={() => {
-                filter(!favorites)
-                go(0)
-              }}
-              aria-label="Solo favoritos"
-              className="filter"
-            >
-              <Star fill={favorites ? 'currentColor' : 'none'} />
-              <span>Favoritos</span>
-            </button>
-            {view === 'tracks' && (
-              <>
-                <button
-                  className="filter"
-                  aria-label="Reproducir selección en aleatorio"
-                  disabled={!songs.length || pending}
-                  onClick={shuffle}
-                >
-                  <Shuffle />
-                  <span>Aleatorio</span>
-                </button>
-                <button
-                  className="action"
-                  onClick={() => play(0)}
-                  disabled={!songs.length || pending}
-                  aria-label="Reproducir selección"
-                >
-                  <Play fill="currentColor" />
-                  <span>
-                    {results && results.total > pageSize
-                      ? 'Reproducir página'
-                      : 'Reproducir'}
-                  </span>
-                </button>
-              </>
+          <div className="heading">
+            <div>
+              <h1>
+                {(smart && smartLists[smart].title) ||
+                  playlist ||
+                  (searching ? 'Buscar' : 'Biblioteca')}
+              </h1>
+              <p>
+                {results
+                  ? fmt(results.songs) +
+                    (results.songs === 1 ? ' pista · ' : ' pistas · ') +
+                    fmt(results.albums) +
+                    (results.albums === 1 ? ' álbum · ' : ' álbumes · ') +
+                    fmt(results.artists) +
+                    (results.artists === 1 ? ' artista' : ' artistas')
+                  : view === 'lists'
+                    ? 'Tus listas de reproducción'
+                    : 'Leyendo catálogo…'}
+              </p>
+            </div>
+            {user.admin && (
+              <button className="scan" onClick={rescan} disabled={busy}>
+                <RefreshCw />
+                {busy ? 'Escaneando…' : 'Escanear'}
+              </button>
             )}
           </div>
-          {smart && <p className="smart-hint">{smartLists[smart].hint}</p>}
-          {(album || artist || playlist || smart) && (
-            <button
-              className="clear"
-              onClick={() =>
-                browse(
-                  playlist || smart ? 'lists' : artist ? 'artists' : 'albums',
-                )
-              }
-            >
-              <X /> Volver a{' '}
-              {playlist || smart ? 'listas' : artist ? 'artistas' : 'álbumes'}
-            </button>
-          )}
-          {error && <p role="alert">{error}</p>}
-          {songs.length > 0 ? (
-            view !== 'tracks' ? (
-              <div key={view} className={'tiles ' + view} aria-busy={pending}>
-                {songs.map((song) => (
-                  <button
-                    key={song.remote!.id}
-                    disabled={pending}
-                    onClick={() => {
-                      browse('tracks')
-                      search('')
-                      if (view === 'artists') setArtist(song.artist)
-                      else focus(song)
-                    }}
-                  >
-                    <Artwork t={song} small />
-                    <b>{view === 'artists' ? song.artist : song.album}</b>
-                    {view === 'albums' && <p>{song.remote?.album_artist}</p>}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div aria-busy={pending} className="catalog-list">
-                <div className="track-row labels">
-                  <span>Canción</span>
-                  <span>Álbum</span>
-                  <span>Formato</span>
-                  <span>Duración</span>
-                </div>
-                {songs.map((song, i) => {
-                  const t = song.remote!
-                  const selected = p.track.remote?.id === t.id
-                  return (
-                    <div
-                      className={'track-row' + (selected ? ' chosen' : '')}
-                      key={t.id}
-                    >
-                      <button className="song" onClick={() => play(i)}>
-                        <Artwork t={song} small />
-                        <div>
-                          <b>{song.title}</b>
-                          <p>{song.artist}</p>
-                        </div>
-                        {selected && <AudioLines />}
-                      </button>
-                      <button
-                        className="album"
-                        title={'Ver álbum ' + song.album}
-                        onClick={() => {
-                          browse('tracks')
-                          focus(song)
-                          search('')
-                          filter(false)
-                          go(0)
-                        }}
-                      >
-                        {song.album}
-                      </button>
-                      <span className="format" title={quality(song)}>
-                        {t.format}
-                        {t.bits && t.bits > 16 ? ' · ' + t.bits + ' bits' : ''}
-                      </span>
-                      <time>{formatTime(song.length)}</time>
-                      <button
-                        className="tool"
-                        aria-label={
-                          (t.favorite
-                            ? 'Quitar de favoritos '
-                            : 'Añadir a favoritos ') + song.title
-                        }
-                        aria-pressed={t.favorite}
-                        onClick={async () => {
-                          await setFavorite(p, song)
-                          if (favorites || smart === 'millennial')
-                            refresh((n) => n + 1)
-                        }}
-                      >
-                        <Star fill={t.favorite ? 'currentColor' : 'none'} />
-                      </button>
-                      <button
-                        className="song-more"
-                        disabled={pending}
-                        aria-label={'Opciones de ' + song.title}
-                        onClick={() => setOptions(song)}
-                      >
-                        <Ellipsis />
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            )
-          ) : (
-            !pending &&
-            !error && (
-              <section className="empty">
-                <Disc3 />
-                <h2>
-                  {smart && !query && !favorites
-                    ? 'Sin canciones por ahora'
-                    : queryActive
-                      ? 'Sin coincidencias'
-                      : busy
-                        ? 'Escaneando tu música'
-                        : 'Biblioteca vacía'}
-                </h2>
-                <p>
-                  {smart && !query && !favorites
-                    ? smartLists[smart].empty
-                    : queryActive
-                      ? 'Prueba con otro filtro.'
-                      : busy
-                        ? 'Las pistas aparecerán cuando termine el escaneo.'
-                        : user.admin
-                          ? 'Comprueba la ruta de /music y sus permisos de lectura. Después pulsa Escanear.'
-                          : 'Pide al administrador que revise la biblioteca.'}
-                </p>
-              </section>
-            )
-          )}
-          {results && results.total > pageSize && (
-            <div className="pagination">
+          {scan.error && <p role="alert">{scan.error}</p>}
+          {info &&
+            (busy || info.skipped > 0 || info.failed || info.missing > 0) && (
+              <p className="report" role="status">
+                {info.failed
+                  ? 'Escaneo incompleto. Revisa los permisos y el registro. '
+                  : ''}
+                {busy ? info.visited + ' archivos revisados. ' : ''}
+                {!busy && info.missing > 0
+                  ? missingText(info.missing) + ' '
+                  : ''}
+                {info.skipped
+                  ? (info.skipped === 1
+                      ? 'Se omitió un elemento.'
+                      : 'Se omitieron ' + info.skipped + ' elementos.') +
+                    ' Consulta el registro del contenedor.'
+                  : ''}
+              </p>
+            )}
+          <div className="segments">
+            {(
+              [
+                ['tracks', 'Canciones'],
+                ['artists', 'Artistas'],
+                ['albums', 'Álbumes'],
+                ['lists', 'Listas'],
+              ] as const
+            ).map(([v, label]) => (
               <button
-                aria-label="Página anterior"
-                disabled={!offset || pending}
-                onClick={() => go(offset - pageSize)}
+                key={v}
+                aria-pressed={view === v}
+                onClick={() => {
+                  browse(v)
+                  search('')
+                  filter(false)
+                }}
               >
-                <ChevronLeft />
+                {label}
               </button>
-              <span>
-                {offset + 1} – {offset + songs.length} de {fmt(results.total)}
-              </span>
-              <button
-                aria-label="Página siguiente"
-                disabled={offset + songs.length >= results.total || pending}
-                onClick={() => go(offset + pageSize)}
-              >
-                <ChevronRight />
-              </button>
+            ))}
+          </div>
+          {view === 'lists' ? (
+            <div>
+              <SmartLists
+                open={(kind) => {
+                  browse('tracks')
+                  search('')
+                  filter(false)
+                  setSmart(kind)
+                }}
+              />
+              <Mixes
+                open={(name) => {
+                  browse('tracks')
+                  search('')
+                  filter(false)
+                  setPlaylist(name)
+                }}
+              />
+              {lists.map((l) => (
+                <button
+                  className="playlist"
+                  key={l.name}
+                  onClick={() => {
+                    browse('tracks')
+                    setPlaylist(l.name)
+                  }}
+                >
+                  <ListMusic />
+                  {l.name}
+                  <small>{l.count}</small>
+                  <ChevronRight />
+                </button>
+              ))}
+              {error && <p role="alert">{error}</p>}
             </div>
+          ) : (
+            <>
+              <div className="filters">
+                {!searching && (
+                  <label>
+                    <Search />
+                    <input
+                      type="search"
+                      placeholder="Buscar canción, álbum o artista"
+                      aria-label="Buscar"
+                      value={query}
+                      onChange={(e) => search(e.target.value)}
+                    />
+                  </label>
+                )}
+                <button
+                  aria-pressed={favorites}
+                  onClick={() => {
+                    filter(!favorites)
+                    go(0)
+                  }}
+                  aria-label="Solo favoritos"
+                  className="filter"
+                >
+                  <Star fill={favorites ? 'currentColor' : 'none'} />
+                  <span>Favoritos</span>
+                </button>
+                {view === 'tracks' && (
+                  <>
+                    <button
+                      className="filter"
+                      aria-label="Reproducir selección en aleatorio"
+                      disabled={!songs.length || pending}
+                      onClick={shuffle}
+                    >
+                      <Shuffle />
+                      <span>Aleatorio</span>
+                    </button>
+                    <button
+                      className="action"
+                      onClick={() => play(0)}
+                      disabled={!songs.length || pending}
+                      aria-label="Reproducir selección"
+                    >
+                      <Play fill="currentColor" />
+                      <span>
+                        {results && results.total > pageSize
+                          ? 'Reproducir página'
+                          : 'Reproducir'}
+                      </span>
+                    </button>
+                  </>
+                )}
+              </div>
+              {smart && <p className="smart-hint">{smartLists[smart].hint}</p>}
+              {(playlist || smart) && (
+                <button className="clear" onClick={() => browse('lists')}>
+                  <X /> Volver a listas
+                </button>
+              )}
+              {error && <p role="alert">{error}</p>}
+              {songs.length > 0 ? (
+                view !== 'tracks' ? (
+                  <div
+                    key={view}
+                    className={'tiles ' + view}
+                    aria-busy={pending}
+                  >
+                    {songs.map((song) => (
+                      <button
+                        key={song.remote!.id}
+                        disabled={pending}
+                        onClick={() => {
+                          explore(
+                            view === 'artists'
+                              ? artistPage(song.artist)
+                              : albumPage(song),
+                          )
+                        }}
+                      >
+                        {view === 'artists' ? (
+                          <Portrait track={song} name={song.artist} />
+                        ) : (
+                          <Artwork t={song} small />
+                        )}
+                        <b>{view === 'artists' ? song.artist : song.album}</b>
+                        {view === 'albums' && (
+                          <p>{song.remote?.album_artist}</p>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  renderRows({
+                    tracks: songs,
+                    source: smart ? smartLists[smart].title : playlist || '',
+                  })
+                )
+              ) : (
+                !pending &&
+                !error && (
+                  <section className="empty">
+                    <Disc3 />
+                    <h2>
+                      {smart && !query && !favorites
+                        ? 'Sin canciones por ahora'
+                        : queryActive
+                          ? 'Sin coincidencias'
+                          : busy
+                            ? 'Escaneando tu música'
+                            : 'Biblioteca vacía'}
+                    </h2>
+                    <p>
+                      {smart && !query && !favorites
+                        ? smartLists[smart].empty
+                        : queryActive
+                          ? 'Prueba con otro filtro.'
+                          : busy
+                            ? 'Las pistas aparecerán cuando termine el escaneo.'
+                            : user.admin
+                              ? 'Comprueba la ruta de /music y sus permisos de lectura. Después pulsa Escanear.'
+                              : 'Pide al administrador que revise la biblioteca.'}
+                    </p>
+                  </section>
+                )
+              )}
+              {results && results.total > pageSize && (
+                <div className="pagination">
+                  <button
+                    aria-label="Página anterior"
+                    disabled={!offset || pending}
+                    onClick={() => go(offset - pageSize)}
+                  >
+                    <ChevronLeft />
+                  </button>
+                  <span>
+                    {offset + 1} – {offset + songs.length} de{' '}
+                    {fmt(results.total)}
+                  </span>
+                  <button
+                    aria-label="Página siguiente"
+                    disabled={offset + songs.length >= results.total || pending}
+                    onClick={() => go(offset + pageSize)}
+                  >
+                    <ChevronRight />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </>
       )}

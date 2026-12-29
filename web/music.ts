@@ -26,6 +26,7 @@ export const themes = [
 export interface Metadata {
   id: number
   number: number
+  disc: number
   album_artist: string
   format: string
   favorite: boolean

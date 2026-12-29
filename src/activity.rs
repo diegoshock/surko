@@ -74,7 +74,7 @@ fn ranking(db: &Connection, owner: i64, kind: Ranking) -> Result<Vec<Entry>> {
     };
     let columns = Track::COLUMNS;
     let mut stmt = db.prepare(&format!(
-        "SELECT {columns},{score} AS score,l.last_play
+        "SELECT {columns},{score} AS score,l.last_play AS last_play
          FROM listens l JOIN tracks ON tracks.id=l.track_id
          LEFT JOIN favorites f ON f.track_id=tracks.id AND f.owner=?1
          WHERE l.owner=?1 AND available=1 {filter}
@@ -83,8 +83,8 @@ fn ranking(db: &Connection, owner: i64, kind: Ranking) -> Result<Vec<Entry>> {
     stmt.query_map([owner], |r| {
         Ok(Entry {
             track: Track::read(r)?,
-            plays: r.get(14)?,
-            last_play: r.get(15)?,
+            plays: r.get("score")?,
+            last_play: r.get("last_play")?,
         })
     })?
     .collect()

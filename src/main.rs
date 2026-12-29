@@ -1,6 +1,7 @@
 mod access;
 mod activity;
 mod clients;
+mod discovery;
 mod library;
 mod mixes;
 mod online;
@@ -245,6 +246,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/tracks/{id}/audio", get(audio))
         .route("/tracks/{id}/lyrics", get(lyrics))
         .route("/tracks/{id}/lyrics/{provider}", post(online::lookup))
+        .route("/artist", get(discovery::profile))
+        .route("/artist/radio", get(discovery::radio))
+        .route("/tracks/{id}/portrait", get(discovery::portrait))
         .route("/tracks/{id}/cover", get(cover))
         .route("/logout", post(access::logout))
         .route_layer(middleware::from_fn_with_state(

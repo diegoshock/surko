@@ -38,6 +38,7 @@ pub struct Track {
     album: String,
     album_artist: String,
     number: u32,
+    disc: u32,
     length: f64,
     format: String,
     hz: Option<u32>,
@@ -48,7 +49,7 @@ pub struct Track {
     year: Option<u32>,
 }
 impl Track {
-    pub(crate) const COLUMNS: &str = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year";
+    pub(crate) const COLUMNS: &str = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year,coalesce(disc,1)";
     pub(crate) fn read(r: &rusqlite::Row) -> rusqlite::Result<Self> {
         Ok(Track {
             id: r.get(0)?,
@@ -65,6 +66,7 @@ impl Track {
             favorite: r.get(11)?,
             genre: r.get(12)?,
             year: r.get(13)?,
+            disc: r.get(14)?,
         })
     }
 }
@@ -427,7 +429,7 @@ impl Library {
         };
         let criteria = format!(" FROM tracks {selected} LEFT JOIN favorites f ON f.owner=?7 AND f.track_id=tracks.id WHERE available=1 AND instr(search,?1)>0 AND (f.track_id IS NOT NULL)>=?2
                AND (?3 IS NULL OR album=?3) AND (?4 IS NULL OR album_artist=?4)
-               AND (?5 IS NULL OR artist=?5)
+               AND (?5 IS NULL OR artist=?5 OR album_artist=?5)
                AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE owner=?7 AND name=?6))");
         let q = normalize(f.q.trim());
         let (songs,albums,artists)=tx.query_row(&format!(
@@ -452,8 +454,12 @@ impl Library {
                 "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
             ),
         };
-        // A saved queue should play back in full, even past the usual catalog page.
-        let limit = if f.playlist.is_some() { 300 } else { 60 };
+        // Dedicated collections use the full queue capacity.
+        let limit = if f.playlist.is_some() || f.artist.is_some() || f.album.is_some() {
+            300
+        } else {
+            60
+        };
         let columns = Track::COLUMNS;
         // SQLite takes bare columns from the row containing the single min/max.
         let representative = match f.view {
@@ -581,6 +587,41 @@ impl Library {
         }
         Ok(String::new())
     }
+    // Only fixed sidecar names relative to a catalog track. Never accept a
+    // filesystem path from the client or traverse a symlink on the NAS.
+    pub fn portrait(&self, id: i64) -> Result<Option<(&'static str, Vec<u8>)>> {
+        let (path, _) = self.lookup(id)?;
+        for folder in path
+            .ancestors()
+            .skip(1)
+            .take(2)
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            for name in [
+                "artist.jpg",
+                "artist.png",
+                "artist.webp",
+                "artist.jpeg",
+                "Artist.jpg",
+            ] {
+                if let Some(photo) = self.image_file(&folder.join(name))? {
+                    return Ok(Some(photo));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    fn image_file(&self, path: &Path) -> Result<Option<(&'static str, Vec<u8>)>> {
+        use std::io::Read;
+        let Ok(file) = self.open(path) else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        file.take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
+        Ok(image_type(&bytes).map(|kind| (kind, bytes)))
+    }
+
     pub fn cover(&self, id: i64) -> Result<Option<(&'static str, Vec<u8>)>> {
         let (path, embedded) = self.lookup(id)?;
         for name in [
@@ -593,13 +634,8 @@ impl Library {
             "cover.jpeg",
             "cover.webp",
         ] {
-            if let Ok(f) = self.open(&path.with_file_name(name)) {
-                use std::io::Read;
-                let mut bytes = Vec::new();
-                f.take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-                if let Some(kind) = image_type(&bytes) {
-                    return Ok(Some((kind, bytes)));
-                }
+            if let Some(image) = self.image_file(&path.with_file_name(name))? {
+                return Ok(Some(image));
             }
         }
         if embedded {
