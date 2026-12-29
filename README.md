@@ -8,14 +8,28 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.0.0
+## Surko Web 1.1.0
+
+### Continúa donde lo dejaste
+
+1. Reproduce música en la web y haz una pausa. Abre Surko con la misma cuenta en otro navegador o recarga la página.
+2. En **Inicio → Continúa donde lo dejaste**, pulsa **Retomar**. Revisa la canción, la posición y el número de pista en la [pantalla de confirmación](docs/continuar-movil.png).
+3. Elige **Reproducir aquí** o **Cargar en pausa**. Ambas opciones abren la cola recuperada en esta pestaña. Cerrar la ventana conserva tu selección actual.
+
+![Punto de escucha en Inicio con canciones de prueba](docs/retomar.png)
+
+Surko guarda un punto de escucha por cuenta en la base de datos de `/data`. Incluye hasta 300 pistas en orden, la canción seleccionada y su posición. Se actualiza aproximadamente cada 10 segundos durante la reproducción, al pausar, saltar a otro momento o editar la cola. Si se pierde la conexión o el navegador se cierra de golpe, puede faltar el último tramo.
+
+Al retomar, el otro navegador puede seguir sonando. Sus guardados automáticos ya no sustituyen los de esta pestaña. Si vuelves a iniciar una reproducción o editar la cola allí, ese navegador volverá a guardar tu posición. Esta función cubre la web del servidor. ReChord y otros clientes Subsonic conservan su propia cola.
+
+Si tras un escaneo faltan archivos, Surko los omite y te avisa al retomar. Si falta la canción activa, la siguiente disponible empieza desde cero. Si no queda ninguna después, se elige la última disponible. Si faltan todas, se oculta la tarjeta.
 
 ### Una sesión de escucha con tu propia biblioteca
 
 1. En [**Inicio**](docs/diario.png) pulsa **Tu mix diario** para escuchar una selección de tu cuenta o ábrela desde **Biblioteca → Listas** para revisar las pistas.
 2. En [**Biblioteca → ⋯**](docs/opciones.png) o **Ahora suena → ⋯**, elige **Iniciar radio**. La canción elegida encabeza una cola nueva de hasta 30 pistas. Si ya está sonando, conserva su posición. Se desactiva la repetición de una sola pista. Surko busca primero géneros compartidos, después el mismo artista y completa con otros temas. Dentro de cada grupo alterna artistas y favorece pistas sin escuchas o que llevan más tiempo sin sonar. Todo se calcula en tu servidor.
 3. En el menú de una canción en Biblioteca, **Reproducir después** la coloca tras la actual. **Añadir a la cola** la agrega al final. Si ya está en la cola, se mueve sin duplicarse. Con la cola vacía, la primera canción queda en pausa.
-4. En [**Cola → Editar**](docs/editar-cola.png) usa las flechas para cambiar el orden y la X para quitar pistas. La canción actual se puede mover y sigue reproduciéndose. Usa **Guardar cola como lista** para conservar hasta 300 pistas, incluidas las que ya sonaron. La cola sin guardar dura hasta que recargues, cierres la sesión o inicies otra selección.
+4. En [**Cola → Editar**](docs/editar-cola.png) usa las flechas para cambiar el orden y la X para quitar pistas. La canción actual se puede mover y sigue reproduciéndose. Usa **Guardar cola como lista** para conservar hasta 300 pistas, incluidas las que ya sonaron. La lista se conserva aunque inicies otra selección.
 5. Pulsa la etiqueta de formato bajo el título para abrir **Audio**. La marca **Hi-Res** aparece en archivos FLAC con al menos 24 bits y frecuencia superior a 48 kHz. Estos valores describen el archivo original. La salida depende del navegador y del dispositivo.
 
 ![Cola de una radio de Surko con canciones de prueba](docs/cola.png)
@@ -146,7 +160,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.0.0 .
+docker build -t surko:1.1.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -176,6 +190,7 @@ python3 tests/library.py
 python3 tests/clients.py
 node tests/browser.cjs
 node tests/queue.cjs
+node tests/resume.cjs
 node tests/artwork.cjs
 node tests/smoke.cjs
 ```

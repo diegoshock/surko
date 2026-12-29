@@ -166,6 +166,11 @@ impl Library {
                 first_play INTEGER NOT NULL, last_play INTEGER NOT NULL,
                 PRIMARY KEY(owner,track_id)
             );
+            CREATE TABLE IF NOT EXISTS playback (
+                owner INTEGER PRIMARY KEY, writer TEXT NOT NULL, sequence INTEGER NOT NULL,
+                ids TEXT NOT NULL, slot INTEGER NOT NULL, position_ms INTEGER NOT NULL,
+                source TEXT NOT NULL, updated INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS listening_time (
                 owner INTEGER PRIMARY KEY, played_ms INTEGER NOT NULL
             );

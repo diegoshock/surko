@@ -3892,3 +3892,161 @@ option {
     bottom: calc(183px + env(safe-area-inset-bottom));
   }
 }
+
+/* A checkpoint is offered on Home. Only the confirmation starts audio. */
+.resume-card,
+.resume-detail {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+}
+.resume-card {
+  width: 100%;
+  padding: 14px 20px 14px 14px;
+  border-radius: 22px;
+  border: 1px solid var(--edge);
+  background: linear-gradient(
+    114deg,
+    color-mix(in srgb, var(--accent) 14%, transparent),
+    #ffffff06 72%
+  );
+  box-shadow: var(--rim);
+  margin-bottom: 18px;
+  animation: view-in 240ms var(--ease-out);
+}
+.resume-card:hover {
+  border-color: var(--accent);
+}
+.resume-card .art,
+.resume-detail .art {
+  width: 66px;
+  height: 66px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.resume-title,
+.resume-detail > div {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+.resume-title small,
+.resume-cta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-weight: 750;
+}
+.resume-title small svg {
+  width: 16px;
+  height: 16px;
+}
+.resume-title strong,
+.resume-detail strong,
+.resume-title > span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.resume-title strong,
+.resume-detail strong {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+  margin: 2px 0;
+}
+.resume-title > span,
+.resume-detail span {
+  font-size: 13px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.resume-cta {
+  font-size: 14px;
+  margin-left: 12px;
+}
+.resume-line {
+  display: block;
+  height: 5px;
+  background: #ffffff20;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.resume-card .resume-line {
+  width: clamp(110px, 23vw, 380px);
+}
+.resume-line > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.home .resume-dialog h2 {
+  font-size: 21px;
+  margin: 0;
+}
+.resume-dialog {
+  overflow-wrap: anywhere;
+}
+.resume-dialog .heading {
+  margin-bottom: 16px;
+}
+.resume-dialog .resume-line {
+  margin: 17px 0 22px;
+}
+.resume-dialog p {
+  margin-top: 6px;
+}
+.resume-dialog > p + p {
+  margin-top: 15px;
+}
+.resume-dialog .resume-skipped {
+  color: var(--ink);
+}
+.resume-dialog > .action,
+.resume-dialog > .filter {
+  width: 100%;
+  min-height: 46px;
+}
+.resume-dialog > .filter {
+  margin-top: 10px;
+}
+@media (max-width: 680px) {
+  .resume-card {
+    gap: 10px;
+    padding: 12px;
+  }
+  .resume-card .art {
+    width: 50px;
+    height: 50px;
+  }
+  .resume-title strong {
+    font-size: 16px;
+  }
+  .resume-title small {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .resume-title small svg {
+    display: none;
+  }
+  .resume-title > span {
+    font-size: 12px;
+  }
+  .resume-cta {
+    font-size: 12px;
+    gap: 0;
+    margin: 0;
+  }
+  .resume-cta svg {
+    width: 16px;
+  }
+  .resume-card .resume-line {
+    display: none;
+  }
+  .resume-dialog {
+    padding: 20px;
+  }
+}

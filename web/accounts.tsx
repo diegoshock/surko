@@ -664,9 +664,11 @@ function Security() {
 }
 
 export function Profile({
+  beforeLogout,
   close,
   scan,
 }: {
+  beforeLogout: () => Promise<void> | undefined
   close: () => void
   scan: LibraryScan
 }) {
@@ -778,6 +780,7 @@ export function Profile({
                 className="action"
                 onClick={async () => {
                   try {
+                    await beforeLogout()
                     await request('logout', {})
                     location.reload()
                   } catch (e) {

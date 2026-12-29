@@ -671,9 +671,12 @@ const tabs = [
 type Screen = 'home' | 'library' | 'playing' | 'search' | 'experience'
 
 function App() {
+  const account = useAccount()
   const [, refresh] = useReducer((n) => n + 1, 0)
   const [p] = useState<Player>(() =>
-    hosted ? new StreamPlayer(refresh) : new DemoPlayer(refresh),
+    hosted
+      ? new StreamPlayer(refresh, account.user.id)
+      : new DemoPlayer(refresh),
   )
   const server = p instanceof StreamPlayer ? p : null
   const [page, navigate] = useState<Screen>(hosted ? 'home' : 'playing')
@@ -739,16 +742,16 @@ function App() {
       }
     }
     if (server) {
-      window.addEventListener('pagehide', server.flushTime)
-      document.addEventListener('visibilitychange', server.flushTime)
+      window.addEventListener('pagehide', server.flushPlayback)
+      document.addEventListener('visibilitychange', server.flushPlayback)
     }
     window.addEventListener('keydown', keys)
     return () => {
       clearInterval(tick)
       window.clearTimeout(p.timer)
       if (server) {
-        window.removeEventListener('pagehide', server.flushTime)
-        document.removeEventListener('visibilitychange', server.flushTime)
+        window.removeEventListener('pagehide', server.flushPlayback)
+        document.removeEventListener('visibilitychange', server.flushPlayback)
         server.dispose()
       }
       window.removeEventListener('keydown', keys)
@@ -920,6 +923,7 @@ function App() {
         }}
       >
         <Profile
+          beforeLogout={() => server?.beforeLogout()}
           scan={scan}
           key={profileId}
           close={() => profile.current?.close()}

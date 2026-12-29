@@ -4,6 +4,7 @@ mod clients;
 mod library;
 mod mixes;
 mod online;
+mod resume;
 mod smart;
 use access::{Access, User};
 use anyhow::{Context, ensure};
@@ -219,6 +220,12 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/activity",
             get(activity::summary).post(activity::report_time),
+        )
+        .route(
+            "/resume",
+            get(resume::load)
+                .put(resume::save)
+                .layer(DefaultBodyLimit::max(8192)),
         )
         .route("/theme", put(access::theme))
         .route("/mixes/genres", get(mixes::genres))

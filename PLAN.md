@@ -1,12 +1,11 @@
 # Surko · Del reproductor al servidor musical
 
-La versión 1.0 reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
+Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
 
 ## Próximas versiones recomendadas
 
 | Prioridad | Propuesta | Criterio para publicarla |
 | --- | --- | --- |
-| 1.1 | Continuar en otro navegador | Recuperar cola, canción y segundo por cuenta. Pedir confirmación al cambiar de dispositivo y omitir archivos ausentes sin interrumpir otra sesión. |
 | 1.2 | Páginas de artista y álbum | Mostrar discografía, años, créditos disponibles y acciones para reproducir un disco entero o iniciar una radio. Respetar álbumes de varios discos y artistas invitados. |
 | 1.3 | ReplayGain y escucha continua | Aplicar ganancia por álbum o pista cuando haya etiquetas válidas y comparar niveles con la función desactivada. Medir las pausas entre temas de un directo antes de anunciar reproducción sin cortes. |
 | 1.4 | Calidad por conexión | Conservar el original en la LAN y ofrecer un límite de datos fuera de casa. Mostrar la señal entregada y medir el uso de CPU del NAS. |

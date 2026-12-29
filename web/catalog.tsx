@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { type LibraryScan, missingText } from './scan'
 import { ListeningRows } from './activity'
+import { Resume } from './resume'
 import { SongActions } from './queue'
 import { DailyMix, SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
@@ -231,6 +232,9 @@ export function Home({
           Ver biblioteca <ChevronRight />
         </button>
       </div>
+      {p instanceof StreamPlayer && (
+        <Resume p={p} openQueue={openQueue} revision={scan.info?.revision} />
+      )}
       {feature ? (
         <button className="feature" onClick={() => play(feature)}>
           <Artwork t={feature} />

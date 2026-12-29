@@ -230,6 +230,9 @@ try:
     assert len({p["artist"] for p in picks[:2]}) == 2
     ids = [int(item["id"]) for item in call("getRandomSongs", size=300)["randomSongs"]["song"]]
     assert len(ids) == 300
+    web("resume", "PUT", dict(owner=1, ids=ids, index=299, position_ms=500,
+        writer=secrets.token_hex(16), sequence=1, claim=True, source="Cola completa"), 204)
+    assert [t["id"] for t in web("resume?owner=1&full=true")["items"]] == ids
     mix = "Mezcla " + secrets.token_hex(3)
     web("playlists", "POST", dict(name=mix, ids=ids), 201)
     playlist = next(p for p in call("getPlaylists")["playlists"]["playlist"] if p["name"] == mix)

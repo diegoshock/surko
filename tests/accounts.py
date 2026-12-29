@@ -93,6 +93,33 @@ for client, song in [(admin, track), (second, other_track)]:
     assert [t["id"] for t in client.request("tracks?playlist=" + playlist)["items"]] == [song]
 assert not second.request("tracks?q=donde")["items"][0]["favorite"]
 assert not admin.request("tracks?q=gravedad")["items"][0]["favorite"]
+# One private checkpoint per account, including for a stale browser tab.
+anonymous.request("resume?owner=1", status=401)
+point = dict(owner=1, ids=[other_track, track], index=1, position_ms=4200,
+             source="Mi cola", writer=secrets.token_hex(16), sequence=1, claim=True)
+second.request("resume", point, 403, "PUT")
+second.request("resume?owner=1", status=403)
+assert second.request(f"resume?owner={uid}") is None
+for invalid in [dict(ids=[]), dict(ids=[track, track]), dict(index=2), dict(position_ms=-1),
+                dict(source="X"*161), dict(ids=list(range(1, 302))), dict(writer="bad")]:
+    admin.request("resume", dict(point, **invalid), 400, "PUT")
+admin.request("resume", point, 204, "PUT")
+admin.request("resume", dict(point, sequence=3, claim=False), 204, "PUT")
+admin.request("resume", dict(point, sequence=2), 409, "PUT")
+new = dict(point, writer=secrets.token_hex(16), position_ms=6300)
+admin.request("resume", new, 204, "PUT")
+admin.request("resume", dict(point, sequence=4, claim=False), 409, "PUT")
+second.request("resume", dict(point, owner=uid), 204, "PUT")
+for client, owner, pos in [(admin, 1, 6300), (second, uid, 4200)]:
+    preview = client.request(f"resume?owner={owner}")
+    assert preview["position_ms"] == pos and preview["count"] == 2
+    assert len(preview["items"]) == 1 and preview["items"][0]["id"] == track
+    assert preview["items"][0]["favorite"] == (owner == 1)
+    full = client.request(f"resume?owner={owner}&full=true")
+    assert [t["id"] for t in full["items"]] == point["ids"]
+second.request("resume", dict(point, owner=uid, sequence=2, position_ms=9999999), 204, "PUT")
+assert second.request(f"resume?owner={uid}")["position_ms"] == 0
+
 anonymous.request(f"tracks/{track}/radio", status=401)
 admin.request("tracks/99999999/radio", status=404)
 for client, favorite in [(admin, track), (second, other_track)]:

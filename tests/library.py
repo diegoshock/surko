@@ -98,12 +98,21 @@ try:
     assert scan()["updated"] == 1
     # Preserve even a listen-only track when a mount disappears.
     request("POST", f"tracks/{extra_id}/played", 204)
+    fallback = next(t["id"] for t in page["items"] if t["id"] != track["id"])
+    request("PUT", "resume", 204, dict(owner=1, writer=os.urandom(16).hex(),
+            sequence=1, claim=True, ids=[track["id"], extra_id, fallback],
+            index=1, position_ms=4500, source="Temporal"))
     extra.unlink()
     assert scan()["missing"] == 1
+    saved = get("resume?owner=1&full=true")
+    assert saved["skipped"] == 1 and saved["replaced"] and saved["position_ms"] == 0
+    assert saved["index"] == 1 and saved["items"][1]["id"] == fallback
     assert scan()["missing"] == 0
     assert get("tracks")["total"] == 7
     extra.write_bytes(original)
     assert scan()["updated"] == 1
+    saved = get("resume?owner=1")
+    assert saved["items"][0]["id"] == extra_id and saved["position_ms"] == 4500
     assert extra_id in [t["id"] for t in get("tracks")["items"]]
     request("PUT", f"tracks/{extra_id}/favorite", 204, True)
     request("PUT", f"tracks/{extra_id}/playlists", 204, dict(name="Temporal", add=True))
