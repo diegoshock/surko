@@ -232,6 +232,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/scan", post(scan))
         .route("/tracks", get(tracks))
         .route("/tracks/{id}/playlists", get(playlists).put(membership))
+        .route("/tracks/{id}/radio", get(mixes::radio))
         .route("/tracks/{id}/played", post(smart::played))
         .route("/tracks/{id}/favorite", put(favorite))
         .route("/tracks/{id}/audio", get(audio))

@@ -447,6 +447,8 @@ impl Library {
                 "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
             ),
         };
+        // A saved queue should play back in full, even past the usual catalog page.
+        let limit = if f.playlist.is_some() { 300 } else { 60 };
         let columns = Track::COLUMNS;
         // SQLite takes bare columns from the row containing the single min/max.
         let representative = match f.view {
@@ -455,7 +457,7 @@ impl Library {
             _ => ",min(id)",
         };
         let mut stmt = tx.prepare(&format!(
-            "SELECT {columns}{representative}{criteria} {selection} LIMIT 60 OFFSET ?8"
+            "SELECT {columns}{representative}{criteria} {selection} LIMIT {limit} OFFSET ?8"
         ))?;
         let items = stmt
             .query_map(

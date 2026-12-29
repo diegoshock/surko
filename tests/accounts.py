@@ -93,6 +93,14 @@ for client, song in [(admin, track), (second, other_track)]:
     assert [t["id"] for t in client.request("tracks?playlist=" + playlist)["items"]] == [song]
 assert not second.request("tracks?q=donde")["items"][0]["favorite"]
 assert not admin.request("tracks?q=gravedad")["items"][0]["favorite"]
+anonymous.request(f"tracks/{track}/radio", status=401)
+admin.request("tracks/99999999/radio", status=404)
+for client, favorite in [(admin, track), (second, other_track)]:
+    daily = client.request("tracks?smart=daily")
+    assert daily["items"][0]["id"] == favorite and daily == client.request("tracks?smart=daily")
+    radio = client.request("tracks/" + str(next(t["id"] for t in daily["items"] if t["title"] == "Las horas")) + "/radio")
+    assert len(radio) == 6 and [t["id"] for t in radio if t["favorite"]] == [favorite]
+    assert {t["title"] for t in radio[:2]} == {"Mar de fondo", "Donde cae el sol"}
 # Theme preferences and generated playlists belong to the current account.
 anonymous.request("theme", "black", 401, "PUT")
 anonymous.request("mixes/genres", status=401)
@@ -132,7 +140,7 @@ key = pair["apiKey"]
 assert [s["id"] for s in second.subsonic("getStarred2", key)["starred2"]["song"]] == [str(other_track)]
 lists = second.subsonic("getPlaylists", key)["playlists"]["playlist"]
 assert [l["name"] for l in lists if not l["id"].startswith("smart-")] == [playlist]
-assert len(lists) == 4
+assert len(lists) == 5 and any(l["id"] == "smart-daily" for l in lists)
 assert second.request("tracks?smart=millennial")["total"] == 0
 assert [t["id"] for t in admin.request("tracks?smart=millennial")["items"]] == [track]
 assert admin.request("tracks?smart=untagged")["total"] == 1

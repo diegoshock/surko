@@ -154,6 +154,10 @@ def smart_ids(name):
     assert ids == [str(item["id"]) for item in web("tracks?smart=" + name)["items"]]
     return ids
 
+assert len(smart_ids("daily")) == 7
+matches = call("getSimilarSongs2", id=track, count=2)["similarSongs2"]["song"]
+assert {item["title"] for item in matches} == {"Mar de fondo", "Las horas"}
+call("getSimilarSongs2", id="99999999", error=70)
 assert smart_ids("millennial") == [track]
 assert not smart_ids("forgotten")
 old = int((time.time() - 91*86400)*1000)
@@ -217,16 +221,21 @@ try:
     scan()
     # A full preview of the indexed catalog, including results past the first page.
     assert len(smart_ids("weekly")) == 30
+    assert len(set(smart_ids("daily"))) == 30
+    radio = web(f"tracks/{track}/radio")
+    assert len(set(t["id"] for t in radio)) == 29 and all(str(t["id"]) != track for t in radio)
     criteria = dict(limit=60, genre="Rock", favorites=False, variety=True)
     picks = web("mixes/preview", "POST", criteria)
     assert len(picks) == 60 and len({p["id"] for p in picks}) == 60
     assert len({p["artist"] for p in picks[:2]}) == 2
-    ids = [p["id"] for p in picks[:5]]
+    ids = [int(item["id"]) for item in call("getRandomSongs", size=300)["randomSongs"]["song"]]
+    assert len(ids) == 300
     mix = "Mezcla " + secrets.token_hex(3)
     web("playlists", "POST", dict(name=mix, ids=ids), 201)
     playlist = next(p for p in call("getPlaylists")["playlists"]["playlist"] if p["name"] == mix)
     entries = call("getPlaylist", id=playlist["id"])["playlist"]["entry"]
     assert [int(song["id"]) for song in entries] == ids
+    assert [t["id"] for t in web("tracks?" + urlencode({"playlist":mix}))["items"]] == ids
     for entry in ids:
         web(f"tracks/{entry}/playlists", "PUT", dict(name=mix, add=False), 204)
     for use_key in [False, True]:

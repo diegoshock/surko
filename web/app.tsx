@@ -60,6 +60,7 @@ import { themes } from './music'
 import { preference, remember, useTimedLyrics, type Choice } from './lyrics'
 import { DemoPlayer, Player } from './player'
 import { StreamPlayer, hosted } from './stream'
+import { Queue, RadioButton } from './queue'
 import { Catalog, Home, PlaylistPicker, quality, setFavorite } from './catalog'
 
 const time = (s: number) =>
@@ -130,6 +131,7 @@ function ArtPanel({
   fav,
   like,
   showAudio,
+  openQueue,
   settings,
 }: {
   p: Player
@@ -137,9 +139,14 @@ function ArtPanel({
   fav: boolean
   like: () => void
   showAudio: () => void
+  openQueue: () => void
   settings: () => void
 }) {
   const t = p.track
+  const hiRes =
+    t.remote?.format === 'FLAC' &&
+    (t.remote.bits ?? 0) >= 24 &&
+    (t.remote.hz ?? 0) > 48000
   const [menu, setMenu] = useState(false)
   const [lists, setLists] = useState(false)
   const more = useRef<HTMLDivElement>(null)
@@ -196,6 +203,20 @@ function ArtPanel({
             {t.artist}
             {t.remote && t.album && <span> · {t.album}</span>}
           </p>
+          {t.remote && (
+            <button
+              className="fidelity"
+              onClick={showAudio}
+              title={'Calidad del archivo · ' + quality(t)}
+              aria-label={'Ver calidad del archivo · ' + quality(t)}
+            >
+              <AudioWaveform />
+              {hiRes && 'Hi-Res · '}
+              {t.remote.format}
+              {t.remote.bits ? ' · ' + t.remote.bits + ' bits' : ''}
+              {t.remote.hz && <span> · {khz(t.remote.hz)}</span>}
+            </button>
+          )}
         </div>
         <Tool
           label={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
@@ -214,6 +235,16 @@ function ArtPanel({
           </Tool>
           {menu && (
             <div className="popup" onClick={() => setMenu(false)}>
+              {p instanceof StreamPlayer && (
+                <RadioButton
+                  p={p}
+                  track={t}
+                  openQueue={() => {
+                    setMenu(false)
+                    openQueue()
+                  }}
+                />
+              )}
               {t.remote && (
                 <button onClick={() => setLists(true)}>
                   <ListPlus />
@@ -666,6 +697,10 @@ function App() {
   }, [])
 
   const [tab, setTab] = useState(0)
+  function openQueue() {
+    navigate('playing')
+    setTab(1)
+  }
   const [liked, like] = useState<number[]>([])
   const [onlyFav, filter] = useState(false)
   const [query, search] = useState('')
@@ -921,6 +956,7 @@ function App() {
         )}
         {page === 'home' && (
           <Home
+            openQueue={openQueue}
             scan={scan}
             p={p}
             library={() => navigate('library')}
@@ -930,6 +966,7 @@ function App() {
         {server && (
           <div className="browser" hidden={!browsing}>
             <Catalog
+              openQueue={openQueue}
               scan={scan}
               p={server}
               visible={browsing}
@@ -959,6 +996,7 @@ function App() {
               p={p}
               frames={frames}
               showAudio={() => setTab(2)}
+              openQueue={openQueue}
               settings={settings}
               fav={fav}
               like={() =>
@@ -992,7 +1030,11 @@ function App() {
                   enable={() => toggleOnline(true)}
                 />
               ) : tab === 1 ? (
-                <TrackList p={p} choose={choose} />
+                server ? (
+                  <Queue p={server} tracks={p.tracks} index={p.index} />
+                ) : (
+                  <TrackList p={p} choose={choose} />
+                )
               ) : (
                 <Signal p={p} />
               )}

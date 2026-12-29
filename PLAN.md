@@ -1,16 +1,28 @@
 # Surko · Del reproductor al servidor musical
 
-El primer objetivo es poder elegir un álbum FLAC del NAS y escucharlo de principio a fin con la pantalla apagada en un cliente compatible. La misma biblioteca debe estar disponible para el reproductor web y para una aplicación OpenSubsonic. La versión 0.6 ofrece cuentas individuales, segundo factor TOTP y una interfaz de ancho completo. Permite escuchar archivos del NAS desde el navegador, explorar artistas y álbumes, gestionar listas y consultar letras sincronizadas. También incorpora accesos revocables por dispositivo para el catálogo de lectura Subsonic, letras locales por línea y una fuente de complemento para ReChord. Consulta el README para conocer el alcance actual. Este plan describe el objetivo completo, incluidas funciones pendientes.
+La versión 1.0 reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
+
+## Próximas versiones recomendadas
+
+| Prioridad | Propuesta | Criterio para publicarla |
+| --- | --- | --- |
+| 1.1 | Continuar en otro navegador | Recuperar cola, canción y segundo por cuenta. Pedir confirmación al cambiar de dispositivo y omitir archivos ausentes sin interrumpir otra sesión. |
+| 1.2 | Páginas de artista y álbum | Mostrar discografía, años, créditos disponibles y acciones para reproducir un disco entero o iniciar una radio. Respetar álbumes de varios discos y artistas invitados. |
+| 1.3 | ReplayGain y escucha continua | Aplicar ganancia por álbum o pista cuando haya etiquetas válidas y comparar niveles con la función desactivada. Medir las pausas entre temas de un directo antes de anunciar reproducción sin cortes. |
+| 1.4 | Calidad por conexión | Conservar el original en la LAN y ofrecer un límite de datos fuera de casa. Mostrar la señal entregada y medir el uso de CPU del NAS. |
 
 ## Qué aporta cada referencia
 
 | Referencia | Decisión para Surko |
 | --- | --- |
+| TIDAL | En 1.0 el distintivo de calidad abre la ficha de audio. Separar la calidad del archivo de lo que se puede verificar en el DAC. |
+| YouTube Music | La radio de una canción utiliza etiquetas de la biblioteca, sin enviar el historial a terceros. |
+| Spotify | El mix diario y la cola editable permiten pasar del descubrimiento a una lista personal. |
 | [Navidrome](https://github.com/navidrome/navidrome#features) y [Studio](https://github.com/diegoshock/navidrome-studio) | Biblioteca multiusuario, cambios incrementales, transcodificación y API compatible. Mantener los datos de Surko separados de los de Studio y permitir compartir la música en solo lectura. |
 | [BitChord](https://github.com/kushagrasinghx/BitChord#features) | Llevar la letra y los controles de escucha a la pantalla principal. Su [controlador de fundido](https://github.com/kushagrasinghx/BitChord/blob/main/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt) ilustra por qué se necesitan dos pistas a la vez. El servidor entrega los originales y el navegador solapa dos elementos de audio. La demo utiliza Web Audio. |
 | [ReChord](https://github.com/dabestakoh/ReChord#highlights), derivado de BitChord | Combinar la portada con el fondo de la pantalla, usar controles de cristal y explicar la señal. Su [análisis de fidelidad](https://github.com/dabestakoh/ReChord/blob/main/app/src/main/java/com/music/bitchord/playback/audio/AudioFidelity.kt) diferencia una alteración comprobada de una salida desconocida. |
 
-Las referencias usan GPLv3. Si más adelante se incorpora código ajeno, habrá que revisar las licencias de los componentes, conservar la atribución y cumplir las obligaciones de distribución. Las interfaces y los conectores de Android requieren adaptación al navegador o un cliente nativo.
+Las referencias de diseño son independientes de la implementación. Si más adelante se incorpora código ajeno, habrá que revisar las licencias de los componentes, conservar la atribución y cumplir las obligaciones de distribución. Las interfaces y los conectores de Android requieren adaptación al navegador o un cliente nativo.
 
 ## Arquitectura objetivo
 

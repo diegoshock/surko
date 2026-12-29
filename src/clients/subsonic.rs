@@ -432,6 +432,14 @@ fn query(db: &Connection, owner: i64, method: &str, p: &Params) -> Result<Value>
         "getSong" => {
             json!({"song":catalog::song(db,owner,track_id(p)?)?.ok_or(Fault::NotFound)?.json()})
         }
+        "getSimilarSongs2" => {
+            let count = number(p, "count", 50, 500)?;
+            if !crate::mixes::related(db, owner, track_id(p)?, count, false)? {
+                return Err(Fault::NotFound);
+            }
+            let tracks = catalog::songs(db, owner, Selection::Smart, count, 0)?;
+            json!({"similarSongs2":{"song":songs(tracks)}})
+        }
         "getRandomSongs" => {
             json!({"randomSongs":{"song":songs(catalog::songs(db,owner,Selection::Random,number(p,"size",10,500)?,0)?)}})
         }

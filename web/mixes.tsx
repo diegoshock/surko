@@ -28,6 +28,10 @@ const post = (route: string, data: unknown, signal?: AbortSignal) =>
     signal,
   })
 
+export async function saveList(name: string, ids: number[]) {
+  await post('playlists', { name: name.trim(), ids })
+}
+
 export function Mixes({ open }: { open: (name: string) => void }) {
   const [editing, edit] = useState(false)
   if (editing) return <Builder close={() => edit(false)} open={open} />
@@ -113,10 +117,10 @@ function Builder({
     save(true)
     warn('')
     try {
-      await post('playlists', {
-        name: title.trim(),
-        ids: tracks.map((t) => t.id),
-      })
+      await saveList(
+        title,
+        tracks.map((t) => t.id),
+      )
       open(title.trim())
     } catch (e) {
       const status = (e as Error).message

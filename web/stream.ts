@@ -281,9 +281,72 @@ export class StreamPlayer extends Player {
     this.position = 0
     this.play()
   }
-  queue(tracks: Track[], index: number) {
+  source = ''
+  queue(tracks: Track[], index: number, source = '') {
+    this.source = source
     this.tracks = tracks
     this.select(index)
+  }
+
+  // Re-index the foreground track without touching its clock, ranges or
+  // playback state. Only discard a pending crossfade if its target changed.
+  private edit(tracks: Track[]) {
+    const index = tracks.indexOf(this.track)
+    if (index < 0) return
+    const following = this.tracks[this.following]
+    this.tracks = tracks
+    this.index = index
+    if (following !== tracks[this.following]) this.cancelFade()
+    this.redraw()
+  }
+
+  enqueue(track: Track, next: boolean) {
+    if (track.remote?.id === this.track.remote?.id) return
+    if (!this.tracks.length) {
+      this.tracks = [track]
+      this.index = 0
+      this.redraw()
+      return true
+    }
+    const tracks = this.tracks.filter((t) => t.remote?.id !== track.remote?.id)
+    if (tracks.length >= 300) {
+      this.message =
+        'La cola admite hasta 300 canciones. Quita una antes de añadir otra.'
+      this.redraw()
+      return
+    }
+    tracks.splice(
+      next ? tracks.indexOf(this.track) + 1 : tracks.length,
+      0,
+      track,
+    )
+    this.edit(tracks)
+    return true
+  }
+
+  move(index: number, delta: -1 | 1) {
+    const tracks = this.tracks.slice()
+    if (!tracks[index] || !tracks[index + delta]) return
+    tracks.splice(index + delta, 0, ...tracks.splice(index, 1))
+    this.edit(tracks)
+  }
+
+  remove(index: number) {
+    if (index !== this.index)
+      this.edit(this.tracks.filter((_, i) => i !== index))
+  }
+
+  radio(seed: Track, picks: Track[]) {
+    const source = 'Radio de ' + seed.title
+    this.repeat = false
+    if (this.track.remote?.id !== seed.remote?.id) {
+      this.queue([seed, ...picks], 0, source)
+    } else {
+      this.source = source
+      this.cancelFade()
+      this.edit([this.track, ...picks])
+      if (!this.playing) void this.play()
+    }
   }
   dispose() {
     window.clearTimeout(this.timer)

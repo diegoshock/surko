@@ -1,8 +1,20 @@
 // Playlist previews use the full catalog. Saving commits exactly the reviewed
 // IDs, in order, in a single transaction scoped to the signed-in account.
-use crate::{App, HttpResult, access::User, blocking, library::normalize};
-use axum::{Extension, Json, extract::State, http::StatusCode};
-use rusqlite::{TransactionBehavior, functions::FunctionFlags, params};
+use crate::{
+    App, HttpResult,
+    access::User,
+    blocking,
+    library::{Track, normalize},
+    smart,
+};
+use axum::{
+    Extension, Json,
+    extract::{Path, State},
+    http::StatusCode,
+};
+use rusqlite::{
+    Connection, OptionalExtension, TransactionBehavior, functions::FunctionFlags, params,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -122,6 +134,81 @@ pub async fn preview(
     .await
 }
 
+// Reuse the smart-list ordering for both clients. A missing genre never
+// counts as a match. Subsonic asks for matches only, the web radio may
+// continue with less recently played songs from the rest of the library.
+pub fn related(
+    db: &Connection,
+    owner: i64,
+    seed: i64,
+    limit: i64,
+    extend: bool,
+) -> rusqlite::Result<bool> {
+    let Some((artist, raw)) = db
+        .query_row(
+            "SELECT artist,coalesce(genre,'') FROM tracks WHERE id=? AND available=1",
+            [seed],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?
+    else {
+        return Ok(false);
+    };
+    smart::reset_selection(db)?;
+    let genres: HashSet<_> = tags(&raw).into_keys().filter(|s| !s.is_empty()).collect();
+    db.create_scalar_function(
+        "shared_genre",
+        1,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        move |ctx| {
+            let other = ctx.get::<String>(0)?;
+            Ok(!genres.is_empty() && tags(&other).keys().any(|key| genres.contains(key)))
+        },
+    )?;
+    db.execute(
+        "INSERT INTO temp.chosen(pick)
+         WITH pool AS MATERIALIZED (
+           SELECT t.id,t.artist,
+             CASE WHEN shared_genre(coalesce(t.genre,'')) THEN 0
+                  WHEN t.artist=?1 COLLATE NOCASE AND t.artist<>'Artista desconocido' THEN 1 ELSE 2 END AS tier,
+             coalesce(l.last_play,0) AS last
+           FROM tracks t LEFT JOIN listens l ON l.owner=?2 AND l.track_id=t.id
+           WHERE t.available=1 AND t.id<>?3
+         )
+         SELECT id FROM pool WHERE ?4 OR tier<2
+         ORDER BY tier, row_number() OVER (
+             PARTITION BY tier,artist COLLATE NOCASE ORDER BY last, random()
+         ),last,random() LIMIT ?5",
+        params![artist, owner, seed, extend, limit],
+    )?;
+    Ok(true)
+}
+
+pub async fn radio(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Path(seed): Path<i64>,
+) -> HttpResult<Json<Vec<Track>>> {
+    blocking(move || {
+        let mut db = app.library.connect()?;
+        let tx = db.transaction()?;
+        anyhow::ensure!(
+            related(&tx, user.id, seed, 29, true)?,
+            "Pista no disponible"
+        );
+        let mut stmt = tx.prepare(&format!(
+            "SELECT {} FROM tracks JOIN temp.chosen ON pick=tracks.id
+             LEFT JOIN favorites f ON f.track_id=tracks.id AND f.owner=?1 ORDER BY slot",
+            Track::COLUMNS
+        ))?;
+        Ok(Json(
+            stmt.query_map([user.id], Track::read)?
+                .collect::<rusqlite::Result<_>>()?,
+        ))
+    })
+    .await
+}
+
 #[derive(Deserialize)]
 pub struct Save {
     name: String,
@@ -136,7 +223,7 @@ pub async fn save(
     if name.is_empty()
         || name.chars().count() > 80
         || name.chars().any(char::is_control)
-        || !(1..=60).contains(&input.ids.len())
+        || !(1..=300).contains(&input.ids.len())
         || input.ids.iter().any(|&n| n <= 0)
         || input.ids.iter().collect::<HashSet<_>>().len() != input.ids.len()
     {

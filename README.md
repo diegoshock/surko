@@ -8,7 +8,19 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 0.9.7
+## Surko Web 1.0.0
+
+### Una sesión de escucha con tu propia biblioteca
+
+1. En [**Inicio**](docs/diario.png) pulsa **Tu mix diario** para escuchar una selección de tu cuenta o ábrela desde **Biblioteca → Listas** para revisar las pistas.
+2. En [**Biblioteca → ⋯**](docs/opciones.png) o **Ahora suena → ⋯**, elige **Iniciar radio**. La canción elegida encabeza una cola nueva de hasta 30 pistas. Si ya está sonando, conserva su posición. Se desactiva la repetición de una sola pista. Surko busca primero géneros compartidos, después el mismo artista y completa con otros temas. Dentro de cada grupo alterna artistas y favorece pistas sin escuchas o que llevan más tiempo sin sonar. Todo se calcula en tu servidor.
+3. En el menú de una canción en Biblioteca, **Reproducir después** la coloca tras la actual. **Añadir a la cola** la agrega al final. Si ya está en la cola, se mueve sin duplicarse. Con la cola vacía, la primera canción queda en pausa.
+4. En [**Cola → Editar**](docs/editar-cola.png) usa las flechas para cambiar el orden y la X para quitar pistas. La canción actual se puede mover y sigue reproduciéndose. Usa **Guardar cola como lista** para conservar hasta 300 pistas, incluidas las que ya sonaron. La cola sin guardar dura hasta que recargues, cierres la sesión o inicies otra selección.
+5. Pulsa la etiqueta de formato bajo el título para abrir **Audio**. La marca **Hi-Res** aparece en archivos FLAC con al menos 24 bits y frecuencia superior a 48 kHz. Estos valores describen el archivo original. La salida depende del navegador y del dispositivo.
+
+![Cola de una radio de Surko con canciones de prueba](docs/cola.png)
+
+### Apariencia y navegación
 
 En [**Temas → Cristal de los menús**](docs/cristal-temas.png) elige **Claro** para ver más del fondo, **Mate** para recuperar el desenfoque anterior o **Sólido** para ocultar el fondo. Surko usa Claro por defecto y recuerda tu elección en este navegador. Si el sistema pide reducir la transparencia o el navegador no admite el desenfoque, verás un aviso en lugar del selector y los menús serán sólidos.
 
@@ -46,10 +58,11 @@ Desde **Biblioteca** puedes explorar artistas, álbumes y pistas, reproducir en 
 
 ## Listas inteligentes
 
-En **Biblioteca → Listas** aparecen tres selecciones por cuenta. Se calculan al abrirlas y se mantienen separadas de las listas guardadas manualmente.
+En **Biblioteca → Listas** aparecen cuatro selecciones por cuenta. Se calculan al abrirlas y se mantienen separadas de las listas guardadas manualmente.
 
 | Lista | Selección |
 | --- | --- |
+| Tu mix diario | Hasta 30 pistas por cuenta. Alterna favoritas o canciones escuchadas antes de hoy con descubrimientos. Si falta uno de los grupos, utiliza el otro. Cambia cada día a las 00:00 UTC y puede variar si cambias los favoritos o la biblioteca. |
 | Descubrimientos semanales | Hasta 30 pistas de la biblioteca sin escuchas registradas antes del lunes a las 00:00 UTC. Escuchar una pista durante la semana la mantiene en esa selección hasta el lunes siguiente. |
 | Olvidadas hace meses | Pistas que escuchaste por última vez hace al menos 90 días, empezando por las más antiguas. |
 | Tus favoritas de los 2000 | Favoritas con año entre 2000 y 2009, según las etiquetas. |
@@ -94,7 +107,7 @@ Esta variante requiere HTTPS y rechaza las redirecciones y las páginas HTML de 
 
 [Ver el formulario de conexión](docs/dispositivo.png)
 
-**Alcance de la API.** Surko ofrece un subconjunto de Subsonic 1.16.1, con las extensiones OpenSubsonic `formPost`, `apiKeyAuthentication` y `songLyrics` v1. Admite GET y POST de formulario, JSON y XML, métodos con o sin `.view`, autenticación por clave API o por token y sal, y la opción heredada de contraseña. Permite buscar y recorrer el catálogo por páginas, consultar favoritos y listas, obtener portadas, reproducir y descargar originales. Las listas y los favoritos se modifican desde la web. `getLyricsBySongId` entrega las letras locales por línea sin consultar proveedores externos. Cada app decide qué funciones usa. La integración Navidrome de ReChord Navi 1.21.1 consulta el catálogo y el audio. En la integración revisada no se encontraron solicitudes de letras, listas ni registro de escuchas a Surko.
+**Alcance de la API.** Surko ofrece un subconjunto de Subsonic 1.16.1, con las extensiones OpenSubsonic `formPost`, `apiKeyAuthentication` y `songLyrics` v1. Admite GET y POST de formulario, JSON y XML, métodos con o sin `.view`, autenticación por clave API o por token y sal, y la opción heredada de contraseña. Permite buscar y recorrer el catálogo por páginas, consultar favoritos y listas, obtener portadas, reproducir y descargar originales. Las listas y los favoritos se modifican desde la web. El mix diario se ofrece como `smart-daily` en `getPlaylists` y `getPlaylist`. Con un ID de canción, `getSimilarSongs2` devuelve coincidencias de género o artista. `getLyricsBySongId` entrega las letras locales por línea sin consultar proveedores externos. Cada app decide qué funciones usa. La integración Navidrome de ReChord Navi 1.21.1 consulta el catálogo y el audio. En la integración revisada no se encontraron solicitudes de letras, listas ni registro de escuchas a Surko.
 
 **ReChord con fuentes de complemento.** Si tu versión solo ofrece añadir una URL de fuente, elige **ReChord · URL de complemento** y usa una dirección HTTPS válida. Copia la URL privada en **Fuentes**. El complemento permite buscar y reproducir. Sus enlaces de audio y portada duran seis horas. El manifiesto contiene una credencial permanente hasta que la revoques.
 
@@ -123,7 +136,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 
 - Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. Protege `surko.sqlite3` y sus copias de seguridad, que contienen datos de cuentas y secretos de autenticación. Las sesiones web caducan a los siete días o al reiniciar el servidor.
 - El escáner recorre las carpetas al arrancar y al pulsar **Escanear**. Omite los nombres ocultos y los enlaces simbólicos. Compara tamaño y fecha de modificación antes de leer las etiquetas con Lofty. Las rutas conservan los favoritos al actualizar el archivo. Una pista movida o renombrada se considera nueva.
-- La búsqueda ignora tildes y mayúsculas. Pulsa un título de álbum para reducir los resultados. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas.
+- La búsqueda ignora tildes y mayúsculas. Pulsa un título de álbum para reducir los resultados. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas del catálogo o 300 en una lista guardada.
 - Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
@@ -133,7 +146,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:0.9.7 .
+docker build -t surko:1.0.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -162,6 +175,7 @@ python3 tests/accounts.py
 python3 tests/library.py
 python3 tests/clients.py
 node tests/browser.cjs
+node tests/queue.cjs
 node tests/artwork.cjs
 node tests/smoke.cjs
 ```

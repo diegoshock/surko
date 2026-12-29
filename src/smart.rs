@@ -13,13 +13,15 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 #[derive(Clone, Copy, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum List {
+    Daily,
     Weekly,
     Forgotten,
     Millennial,
     Untagged,
 }
 
-pub const PLAYLISTS: [(List, &str, &str); 3] = [
+pub const PLAYLISTS: [(List, &str, &str); 4] = [
+    (List::Daily, "smart-daily", "Tu mix diario"),
     (List::Weekly, "smart-weekly", "Descubrimientos semanales"),
     (List::Forgotten, "smart-forgotten", "Olvidadas hace meses"),
     (
@@ -61,32 +63,56 @@ pub async fn played(
     .await
 }
 
-pub fn select(db: &Connection, owner: i64, kind: List) -> Result<()> {
+pub(crate) fn reset_selection(db: &Connection) -> Result<()> {
     db.execute_batch(
         "CREATE TEMP TABLE IF NOT EXISTS chosen (
         slot INTEGER PRIMARY KEY, pick INTEGER UNIQUE NOT NULL
     ); DELETE FROM temp.chosen;",
     )?;
+    Ok(())
+}
+
+pub fn select(db: &Connection, owner: i64, kind: List) -> Result<()> {
+    reset_selection(db)?;
+    if matches!(kind, List::Weekly | List::Daily) {
+        db.create_scalar_function(
+            "period_rank",
+            3,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |ctx| {
+                let mut h = DefaultHasher::new();
+                for i in 0..3 {
+                    ctx.get::<i64>(i)?.hash(&mut h);
+                }
+                Ok(h.finish() as i64)
+            },
+        )?;
+    }
     let sql = match kind {
+        // Alternate familiar songs with discoveries. Listening to a new song
+        // today must not reorder the mix while it's playing.
+        List::Daily => {
+            "WITH day AS (SELECT unixepoch('now','start of day') AS start),
+             pool AS (
+               SELECT t.id,t.artist, (f.track_id IS NOT NULL OR coalesce(l.first_play<day.start,0)) AS familiar,
+                      period_rank(?1,day.start,t.id) AS rank
+               FROM tracks t CROSS JOIN day
+               LEFT JOIN favorites f ON f.owner=?1 AND f.track_id=t.id
+               LEFT JOIN listens l ON l.owner=?1 AND l.track_id=t.id
+               WHERE t.available=1
+             ), rounds AS (
+               SELECT *, row_number() OVER (PARTITION BY familiar,artist COLLATE NOCASE ORDER BY rank,id) AS turn
+               FROM pool
+             )
+             SELECT id FROM rounds ORDER BY
+               row_number() OVER (PARTITION BY familiar ORDER BY turn,rank,id), familiar DESC LIMIT 30"
+        }
         List::Weekly => {
-            // Monday 00:00 UTC. Plays during this week stay in this week's mix.
-            db.create_scalar_function(
-                "weekly_rank",
-                3,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                |ctx| {
-                    let mut h = DefaultHasher::new();
-                    for i in 0..3 {
-                        ctx.get::<i64>(i)?.hash(&mut h);
-                    }
-                    Ok(h.finish() as i64)
-                },
-            )?;
             "WITH week AS (SELECT unixepoch('now','-6 days','weekday 1','start of day') AS start)
              SELECT t.id FROM tracks t CROSS JOIN week
              LEFT JOIN listens l ON l.owner=?1 AND l.track_id=t.id
              WHERE t.available=1 AND (l.first_play IS NULL OR l.first_play>=week.start)
-             ORDER BY weekly_rank(?1,week.start,t.id),t.id LIMIT 30"
+             ORDER BY period_rank(?1,week.start,t.id),t.id LIMIT 30"
         }
         List::Forgotten => {
             "SELECT t.id FROM listens l JOIN tracks t ON t.id=l.track_id

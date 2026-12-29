@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import {
   AudioLines,
+  Ellipsis,
   ChevronLeft,
   ChevronRight,
   Disc3,
@@ -16,7 +17,8 @@ import {
 } from 'lucide-react'
 import { type LibraryScan, missingText } from './scan'
 import { ListeningRows } from './activity'
-import { SmartLists, smartLists, type Smart } from './smart'
+import { SongActions } from './queue'
+import { DailyMix, SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
 import { useAccount } from './accounts'
 import { Artwork } from './art'
@@ -166,12 +168,14 @@ export function PlaylistPicker({
 
 export function Home({
   p,
+  openQueue,
   now,
   library,
   scan,
 }: {
   scan: LibraryScan
   p: Player
+  openQueue: () => void
   now: () => void
   library: () => void
 }) {
@@ -271,7 +275,16 @@ export function Home({
         </div>
       )}
       {p instanceof StreamPlayer && (
-        <ListeningRows p={p} now={now} revision={scan.info?.revision} />
+        <>
+          {feature && (
+            <DailyMix
+              p={p}
+              openQueue={openQueue}
+              revision={scan.info?.revision}
+            />
+          )}
+          <ListeningRows p={p} now={now} revision={scan.info?.revision} />
+        </>
       )}
       {recent.length > 0 && (
         <>
@@ -293,6 +306,7 @@ export function Home({
 
 export function Catalog({
   p,
+  openQueue,
   now,
   visible,
   searching,
@@ -302,6 +316,7 @@ export function Catalog({
 }: {
   scan: LibraryScan
   p: StreamPlayer
+  openQueue: () => void
   now: () => void
   visible: boolean
   searching: boolean
@@ -315,11 +330,20 @@ export function Catalog({
   const [artist, setArtist] = useState<string>()
   const [smart, setSmart] = useState<Smart>()
   const [playlist, setPlaylist] = useState<string>()
+  const pageSize = playlist ? 300 : 60
+  const [queued, setQueued] = useState<{ message: string }>()
+  useEffect(() => {
+    if (!queued) return
+    const timer = window.setTimeout(() => setQueued(undefined), 3600)
+    return () => window.clearTimeout(timer)
+  }, [queued])
   const [lists, setLists] = useState<Playlist[]>([])
   const [favorites, filter] = useState(false)
   const [offset, go] = useState(0)
   const [album, focus] = useState<Track>()
   const { info, busy, rescan } = scan
+  const [options, setOptions] = useState<Track>()
+  const [listTrack, setListTrack] = useState<Track>()
   const [results, show] = useState<Page>()
   const [songs, setSongs] = useState<Track[]>([])
   const [load, refresh] = useState(0)
@@ -412,7 +436,11 @@ export function Catalog({
   ])
   if (!visible) return null
   const play = (i: number) => {
-    p.queue(songs, i)
+    p.queue(
+      songs,
+      i,
+      smart ? smartLists[smart].title : playlist || album?.album || artist,
+    )
     now()
   }
   const queryActive = !!(album || artist || playlist || favorites || query)
@@ -428,6 +456,43 @@ export function Catalog({
   const fmt = (n: number) => n.toLocaleString('es-ES')
   return (
     <section className="catalog">
+      {queued && (
+        <div role="status" className="queued-notice">
+          {queued.message}
+          <button
+            onClick={() => {
+              setQueued(undefined)
+              openQueue()
+            }}
+          >
+            Ver cola <ChevronRight />
+          </button>
+        </div>
+      )}
+      {options && (
+        <SongActions
+          p={p}
+          track={options}
+          added={(next) =>
+            setQueued({ message: next ? 'Suena después' : 'En la cola' })
+          }
+          close={() => setOptions(undefined)}
+          openQueue={openQueue}
+          lists={() => {
+            setListTrack(options)
+            setOptions(undefined)
+          }}
+        />
+      )}
+      {listTrack && (
+        <PlaylistPicker
+          track={listTrack}
+          close={() => {
+            setListTrack(undefined)
+            refresh((n) => n + 1)
+          }}
+        />
+      )}
       <div className="heading">
         <div>
           <h1>
@@ -577,7 +642,7 @@ export function Catalog({
                 >
                   <Play fill="currentColor" />
                   <span>
-                    {results && results.total > 60
+                    {results && results.total > pageSize
                       ? 'Reproducir página'
                       : 'Reproducir'}
                   </span>
@@ -678,6 +743,14 @@ export function Catalog({
                       >
                         <Star fill={t.favorite ? 'currentColor' : 'none'} />
                       </button>
+                      <button
+                        className="song-more"
+                        disabled={pending}
+                        aria-label={'Opciones de ' + song.title}
+                        onClick={() => setOptions(song)}
+                      >
+                        <Ellipsis />
+                      </button>
                     </div>
                   )
                 })}
@@ -711,12 +784,12 @@ export function Catalog({
               </section>
             )
           )}
-          {results && results.total > 60 && (
+          {results && results.total > pageSize && (
             <div className="pagination">
               <button
                 aria-label="Página anterior"
                 disabled={!offset || pending}
-                onClick={() => go(offset - 60)}
+                onClick={() => go(offset - pageSize)}
               >
                 <ChevronLeft />
               </button>
@@ -726,7 +799,7 @@ export function Catalog({
               <button
                 aria-label="Página siguiente"
                 disabled={offset + songs.length >= results.total || pending}
-                onClick={() => go(offset + 60)}
+                onClick={() => go(offset + pageSize)}
               >
                 <ChevronRight />
               </button>
