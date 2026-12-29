@@ -50,7 +50,7 @@ def scan(trigger=True):
         time.sleep(.05)
     raise AssertionError("Scan timeout")
 
-for path in ["tracks","tracks/1/audio","tracks/1/cover","tracks/1/lyrics","status"]:
+for path in ["tracks","tracks/1/audio","tracks/1/audio?kbps=96","tracks/1/cover","tracks/1/lyrics","status"]:
     request("GET",path,401)
 request("POST","scan",401)
 request("POST","login",401,{"username":"admin","password":"wrong"})
@@ -75,6 +75,16 @@ file = music / "Vera Norte/A contraluz/01.flac"
 original = file.read_bytes()
 size = len(original)
 url = endpoint+"/audio"
+request("GET", url+"?kbps=999", 400)
+for song in page["items"]:
+    for rate in ([96,160,256] if song["id"] == track["id"] else [96]):
+        mp3 = f'tracks/{song["id"]}/audio?kbps={rate}'
+        headers, audio = request("GET", mp3)
+        assert headers["Content-Type"] == "audio/mpeg"
+        assert audio.startswith(b"ID3") and abs(len(audio)*8/16000-rate) < 2
+        h, chunk = request("GET", mp3, 206, headers={"Range":"bytes=123-456"})
+        assert h["Content-Range"] == f"bytes 123-456/{len(audio)}" and chunk == audio[123:457]
+        assert request("GET", mp3)[1] == audio
 assert request("GET",url)[1]==original
 assert int(request("HEAD",url)[0]["Content-Length"])==size
 for span,start,end in [("0-127",0,127), ("128-",128,size-1),("-30",size-30,size-1),("10-9999999",10,size-1)]:

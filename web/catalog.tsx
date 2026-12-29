@@ -1,4 +1,4 @@
-import { Fragment, useState, useRef, useEffect } from 'react'
+import { Fragment, useMemo, useState, useRef, useEffect } from 'react'
 import {
   AudioLines,
   Ellipsis,
@@ -32,7 +32,14 @@ import { DailyMix, SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
 import { useAccount } from './accounts'
 import { Artwork } from './art'
-import { api, fromRow, hosted, StreamPlayer, type Row } from './stream'
+import {
+  api,
+  fromRow,
+  hosted,
+  queueLimit,
+  StreamPlayer,
+  type Row,
+} from './stream'
 import type { Player } from './player'
 import type { Track } from './music'
 
@@ -322,6 +329,77 @@ export function Home({
   )
 }
 
+// A new footer is mounted for each offset. Only one request may append to it.
+function MoreSongs({
+  params,
+  count,
+  total,
+  append,
+}: {
+  params: string
+  count: number
+  total: number
+  append: (page: Page) => void
+}) {
+  const marker = useRef<HTMLDivElement>(null)
+  const [state, set] = useState<'ready' | 'loading' | 'failed'>('ready')
+  const request = useRef<AbortController>()
+  async function load() {
+    if (request.current || count >= total) return
+    const ac = new AbortController()
+    request.current = ac
+    set('loading')
+    try {
+      const page: Page = await (
+        await api('tracks?' + params + '&offset=' + count, {
+          signal: ac.signal,
+        })
+      ).json()
+      if (!ac.signal.aborted) append(page)
+    } catch {
+      if (!ac.signal.aborted) {
+        request.current = undefined
+        set('failed')
+      }
+    }
+  }
+  useEffect(() => {
+    if (count >= total || !window.IntersectionObserver) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect()
+          void load()
+        }
+      },
+      { rootMargin: '0px 0px 600px' },
+    )
+    observer.observe(marker.current!)
+    return () => observer.disconnect()
+  }, [])
+  useEffect(() => () => request.current?.abort(), [])
+  return (
+    <div className="pagination more-songs" ref={marker}>
+      <span role="status">
+        {count} de {total} canciones
+      </span>
+      {count < total && (
+        <button
+          className="filter"
+          onClick={load}
+          disabled={state === 'loading'}
+        >
+          {state === 'failed'
+            ? 'Reintentar'
+            : state === 'loading'
+              ? 'Cargando…'
+              : 'Cargar más'}
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function Catalog({
   explore,
   detail,
@@ -371,6 +449,23 @@ export function Catalog({
   const [load, refresh] = useState(0)
   const [error, notify] = useState('')
   const [pending, wait] = useState(true)
+  const params = new URLSearchParams({
+    view,
+    q: query,
+    favorites: String(favorites),
+  })
+  if (smart) params.set('smart', smart)
+  if (playlist) params.set('playlist', playlist)
+  const scope = params.toString()
+  const selection = JSON.stringify([scope, load, info?.revision, info?.busy])
+  const loaded = useRef<string>()
+  const playback = useRef<AbortController>()
+  const [starting, start] = useState(false)
+  const [changed, repaint] = useState(0)
+  useEffect(() => {
+    start(false)
+    return () => playback.current?.abort()
+  }, [selection, visible, detail])
   function browse(next: typeof view) {
     if (view !== next) setSongs([])
     setPlaylist(undefined)
@@ -389,7 +484,12 @@ export function Catalog({
     if (searching && query && view === 'lists') browse('tracks')
   }, [query])
   useEffect(() => {
-    if (!visible || detail) return
+    if (!visible) {
+      loaded.current = undefined
+      return
+    }
+    if (detail || (view === 'tracks' && loaded.current === selection)) return
+    loaded.current = undefined
     const ac = new AbortController()
     wait(true)
     const timer = window.setTimeout(
@@ -405,22 +505,17 @@ export function Catalog({
             }
             return
           }
-          const params = new URLSearchParams({
-            view,
-            q: query,
-            offset: String(offset),
-            favorites: String(favorites),
-          })
-          if (smart) params.set('smart', smart)
-          if (playlist) params.set('playlist', playlist)
           const data: Page = await (
-            await api('tracks?' + params, { signal: ac.signal })
+            await api('tracks?' + scope + '&offset=' + offset, {
+              signal: ac.signal,
+            })
           ).json()
           if (ac.signal.aborted) return
           if (offset && offset >= data.total) {
             go(0)
             return
           }
+          loaded.current = selection
           show(data)
           setSongs(data.items.map(fromRow))
           notify('')
@@ -436,39 +531,55 @@ export function Catalog({
       window.clearTimeout(timer)
       ac.abort()
     }
-  }, [
-    visible,
-    detail,
-    load,
-    view,
-    playlist,
-    smart,
-    query,
-    favorites,
-    offset,
-    info?.revision,
-    info?.busy,
-  ])
-  if (!visible) return null
-  const play = (i: number) => {
-    p.queue(songs, i, smart ? smartLists[smart].title : playlist)
-    now()
-  }
+  }, [visible, detail, selection, offset])
+  const source = smart ? smartLists[smart].title : playlist || ''
   const queryActive = !!(playlist || favorites || query)
-  const shuffle = () => {
-    const queue = [...songs]
-    for (let n = queue.length - 1; n > 0; n--) {
-      const j = Math.floor(Math.random() * (n + 1))
-      ;[queue[n], queue[j]] = [queue[j], queue[n]]
+  async function play(i: number, shuffle = false) {
+    if (pending || loaded.current !== selection || !songs[i]) return
+    playback.current?.abort()
+    if (
+      !shuffle &&
+      songs.length === results?.total &&
+      songs.length <= queueLimit
+    ) {
+      p.repeat = false
+      p.queue(songs, i, source)
+      now()
+      return
     }
-    p.queue(queue, 0)
-    now()
+    const ac = new AbortController()
+    playback.current = ac
+    start(true)
+    notify('')
+    try {
+      const offset = i >= queueLimit ? i : 0
+      const mode = shuffle ? 'shuffle' : 'ordered'
+      const data: Page = await (
+        await api(
+          'tracks?' + scope + '&playback=' + mode + '&offset=' + offset,
+          { signal: ac.signal },
+        )
+      ).json()
+      if (ac.signal.aborted) return
+      const index = shuffle
+        ? 0
+        : data.items.findIndex((t) => t.id === songs[i].remote!.id)
+      if (index < 0 || !data.items.length) throw Error()
+      p.repeat = false
+      p.queue(data.items.map(fromRow), index, source)
+      now()
+    } catch {
+      if (!ac.signal.aborted)
+        notify('No se pudo preparar la cola. Vuelve a intentarlo.')
+    } finally {
+      if (!ac.signal.aborted) start(false)
+    }
   }
   const amountPlays = (count: number) =>
     count === 1
       ? '1 reproducción'
       : count.toLocaleString('es-ES') + ' reproducciones'
-  const renderRows = ({ tracks, source, counts, album }: SongList) => {
+  function renderRows({ tracks, source, counts, album }: SongList) {
     const multidisc = album && tracks.some((t) => t.remote!.disc > 1)
     return (
       <div aria-busy={!detail && pending} className="catalog-list">
@@ -495,7 +606,8 @@ export function Catalog({
                 <button
                   className="song"
                   onClick={() => {
-                    if (detail) p.repeat = false
+                    if (!detail) return void play(i)
+                    p.repeat = false
                     p.queue(tracks, i, source)
                     now()
                   }}
@@ -541,6 +653,7 @@ export function Catalog({
                   aria-pressed={t.favorite}
                   onClick={async () => {
                     await setFavorite(p, song)
+                    repaint((n) => n + 1)
                     if (favorites || smart === 'millennial')
                       refresh((n) => n + 1)
                   }}
@@ -562,6 +675,26 @@ export function Catalog({
       </div>
     )
   }
+  // The playback clock redraws the app several times per second.
+  const list = useMemo(
+    () =>
+      visible && !detail && view === 'tracks'
+        ? renderRows({ tracks: songs, source })
+        : null,
+    [
+      visible,
+      detail,
+      view,
+      songs,
+      source,
+      selection,
+      pending,
+      changed,
+      p.track.remote?.id,
+      results,
+    ],
+  )
+  if (!visible) return null
   const fmt = (n: number) => n.toLocaleString('es-ES')
   return (
     <section className="catalog">
@@ -754,8 +887,8 @@ export function Catalog({
                     <button
                       className="filter"
                       aria-label="Reproducir selección en aleatorio"
-                      disabled={!songs.length || pending}
-                      onClick={shuffle}
+                      disabled={!songs.length || pending || starting}
+                      onClick={() => void play(0, true)}
                     >
                       <Shuffle />
                       <span>Aleatorio</span>
@@ -763,15 +896,11 @@ export function Catalog({
                     <button
                       className="action"
                       onClick={() => play(0)}
-                      disabled={!songs.length || pending}
+                      disabled={!songs.length || pending || starting}
                       aria-label="Reproducir selección"
                     >
                       <Play fill="currentColor" />
-                      <span>
-                        {results && results.total > pageSize
-                          ? 'Reproducir página'
-                          : 'Reproducir'}
-                      </span>
+                      <span>{starting ? 'Preparando…' : 'Reproducir'}</span>
                     </button>
                   </>
                 )}
@@ -815,10 +944,7 @@ export function Catalog({
                     ))}
                   </div>
                 ) : (
-                  renderRows({
-                    tracks: songs,
-                    source: smart ? smartLists[smart].title : playlist || '',
-                  })
+                  list
                 )
               ) : (
                 !pending &&
@@ -848,7 +974,32 @@ export function Catalog({
                   </section>
                 )
               )}
-              {results && results.total > pageSize && (
+              {results &&
+                view === 'tracks' &&
+                !pending &&
+                loaded.current === selection &&
+                results.total > pageSize && (
+                  <MoreSongs
+                    key={selection + ':' + songs.length + ':' + results.total}
+                    params={scope}
+                    count={songs.length}
+                    total={results.total}
+                    append={(page) => {
+                      if (loaded.current !== selection) return
+                      const ids = new Set(songs.map((t) => t.remote!.id))
+                      if (
+                        page.total !== results.total ||
+                        !page.items.length ||
+                        page.items.some((t) => ids.has(t.id))
+                      ) {
+                        refresh((n) => n + 1)
+                        return
+                      }
+                      setSongs([...songs, ...page.items.map(fromRow)])
+                    }}
+                  />
+                )}
+              {results && view !== 'tracks' && results.total > pageSize && (
                 <div className="pagination">
                   <button
                     aria-label="Página anterior"

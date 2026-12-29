@@ -240,7 +240,7 @@ function SaveQueue({
   )
 }
 
-// Do not redraw up to 300 rows on each update of the playback clock.
+// Do not redraw the list on each update of the playback clock.
 // The player replaces the tracks array on every edit.
 export const Queue = memo(function Queue({
   p,
@@ -295,7 +295,13 @@ export const Queue = memo(function Queue({
           className="tool"
           title="Guardar cola como lista"
           aria-label="Guardar cola como lista"
-          onClick={() => save(true)}
+          onClick={() =>
+            tracks.length > 300
+              ? notify(
+                  'Para guardar una lista, reduce la cola a 300 canciones o menos.',
+                )
+              : save(true)
+          }
         >
           <ListMusic />
         </button>

@@ -1,12 +1,12 @@
 # Surko · Del reproductor al servidor musical
 
-Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
+Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). La 1.4 añade [desplazamiento automático, reproducción de todo el catálogo y calidad por conexión](README.md#biblioteca-y-calidad-por-conexión). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
 
 ## Próximas versiones recomendadas
 
 | Prioridad | Propuesta | Criterio para publicarla |
 | --- | --- | --- |
-| 1.4 | Calidad por conexión | Conservar el original en la LAN y ofrecer un límite de datos fuera de casa. Mostrar la señal entregada y medir el uso de CPU del NAS. |
+| 1.5 | Rendimiento en bibliotecas grandes | Medir CPU y memoria en Unraid real, reducir la espera al cambiar de pista con MP3 y mantener el desplazamiento fluido en catálogos de más de 10 000 canciones. |
 
 ## Qué aporta cada referencia
 
@@ -16,7 +16,7 @@ Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subs
 | YouTube Music | La radio de una canción utiliza etiquetas de la biblioteca, sin enviar el historial a terceros. |
 | Spotify | El mix diario y la cola editable permiten pasar del descubrimiento a una lista personal. |
 | [Navidrome](https://github.com/navidrome/navidrome#features) y [Studio](https://github.com/diegoshock/navidrome-studio) | Biblioteca multiusuario, cambios incrementales, transcodificación y API compatible. Mantener los datos de Surko separados de los de Studio y permitir compartir la música en solo lectura. |
-| [BitChord](https://github.com/kushagrasinghx/BitChord#features) | Llevar la letra y los controles de escucha a la pantalla principal. Su [controlador de fundido](https://github.com/kushagrasinghx/BitChord/blob/main/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt) ilustra por qué se necesitan dos pistas a la vez. El servidor entrega los originales y el navegador solapa dos elementos de audio. La demo utiliza Web Audio. |
+| [BitChord](https://github.com/kushagrasinghx/BitChord#features) | Llevar la letra y los controles de escucha a la pantalla principal. Su [controlador de fundido](https://github.com/kushagrasinghx/BitChord/blob/main/app/src/main/java/com/music/bitchord/playback/CrossfadeController.kt) ilustra por qué se necesitan dos pistas a la vez. El servidor entrega originales o MP3 y el navegador solapa dos elementos de audio. La demo utiliza Web Audio. |
 | [ReChord](https://github.com/dabestakoh/ReChord#highlights), derivado de BitChord | Combinar la portada con el fondo de la pantalla, usar controles de cristal y explicar la señal. Su [análisis de fidelidad](https://github.com/dabestakoh/ReChord/blob/main/app/src/main/java/com/music/bitchord/playback/audio/AudioFidelity.kt) diferencia una alteración comprobada de una salida desconocida. |
 
 Las referencias de diseño son independientes de la implementación. Si más adelante se incorpora código ajeno, habrá que revisar las licencias de los componentes, conservar la atribución y cumplir las obligaciones de distribución. Las interfaces y los conectores de Android requieren adaptación al navegador o un cliente nativo.
@@ -39,7 +39,7 @@ Las referencias de diseño son independientes de la implementación. Si más ade
    /mnt/user/music           /mnt/user/appdata/surko
 ```
 
-El primer administrador se crea con un código de un solo uso de la consola del NAS. Mantener el índice, las cuentas, las listas, las carátulas y la caché en /data. Conservar los originales en /music. La reproducción directa será la opción predeterminada si el formato y la conexión lo permiten. FFmpeg se utilizará bajo demanda para clientes incompatibles o límites de ancho de banda. Todo se ejecutará en una imagen, sin base de datos externa ni Compose.
+El primer administrador se crea con un código de un solo uso de la consola del NAS. Mantener el índice, las cuentas, las listas, las carátulas y la caché en /data. Conservar los originales en /music. La reproducción directa es la opción predeterminada. FFmpeg convierte bajo demanda para la web al elegir una tasa de bits de salida. Todo se ejecutará en una imagen, sin base de datos externa ni Compose.
 
 ## Prioridades y pruebas de aceptación
 

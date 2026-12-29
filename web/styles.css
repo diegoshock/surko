@@ -4509,3 +4509,45 @@ option {
     height: 112px;
   }
 }
+
+.more-songs {
+  min-height: 62px;
+  padding-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.more-songs .filter {
+  padding-inline: 16px;
+  width: auto;
+}
+.connection-quality .delivery {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px 18px;
+  border-radius: 16px;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.delivery svg {
+  color: var(--accent);
+}
+.connection-quality .delivery p {
+  margin: 3px 0 0;
+}
+.connection-quality > p {
+  font-size: 13px;
+  margin-top: 16px;
+  line-height: 1.55;
+}
+@media (max-width: 420px) {
+  .sound-settings .audio-tabs button {
+    font-size: 12px;
+    min-width: 0;
+  }
+}
+.catalog-list > .track-row:not(.labels),
+.queue-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 62px;
+}

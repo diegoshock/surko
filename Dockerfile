@@ -17,7 +17,9 @@ FROM debian:bookworm-slim
 LABEL org.opencontainers.image.source="https://github.com/diegoshock/surko"
 LABEL org.opencontainers.image.title="Surko"
 COPY --from=server /surko /usr/local/bin/surko
-RUN mkdir -p /music /data && chown 99:100 /data
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /music /data && chown 99:100 /data
 USER 99:100
 EXPOSE 4690
 ENTRYPOINT ["/usr/local/bin/surko"]

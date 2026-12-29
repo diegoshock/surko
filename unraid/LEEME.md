@@ -1,4 +1,4 @@
-# Surko 1.3.0 para Unraid
+# Surko 1.4.0 para Unraid
 
 Un solo contenedor Linux x86-64. Usa únicamente una red de confianza. HTTP no cifra las contraseñas, los códigos ni el audio. No expongas el puerto a Internet.
 
@@ -7,10 +7,14 @@ Un solo contenedor Linux x86-64. Usa únicamente una red de confianza. HTTP no c
 Si estás escuchando música en la 1.0, guarda la cola como lista antes de actualizar. El guardado automático comienza con las escuchas en la 1.1.
 
 1. Detén Surko y respalda la carpeta de datos completa, normalmente `/mnt/user/appdata/surko`. Conserva la plantilla, los dos volúmenes y el puerto. Deja el archivo de acceso anterior en su sitio hasta completar la actualización.
-2. Si usas `ghcr.io/diegoshock/surko:latest`, aplica la actualización desde **Docker → Check for Updates**. Si fijaste una versión, usa `ghcr.io/diegoshock/surko:1.3.0`. Inicia el contenedor y recarga la página.
+2. Si usas `ghcr.io/diegoshock/surko:latest`, aplica la actualización desde **Docker → Check for Updates**. Si fijaste una versión, usa `ghcr.io/diegoshock/surko:1.4.0`. Inicia el contenedor y recarga la página.
 3. Si vienes de la 0.6.0 o una versión posterior, inicia sesión con tu cuenta habitual. Encontrarás **Temas** en el icono de paleta y el creador en **Biblioteca → Listas → Crear lista**. Puedes combinar género, favoritos y variedad de artistas para guardar hasta 60 canciones en el orden de la vista previa.
 
-La primera vez que arranques la 1.3 después de actualizar, el escáner volverá a leer las etiquetas para detectar ReplayGain. Puede tardar más de lo habitual según la cantidad de canciones. No hace falta borrar la base de datos ni iniciar otro escaneo.
+En la 1.4, **Biblioteca → Canciones** carga las siguientes pistas al desplazarte. **Aleatorio** incluye todas las coincidencias, aunque todavía no las veas. La cola web admite 3000 pistas y las listas guardadas, 300.
+
+En **Ajustes de reproducción → Calidad** puedes elegir MP3 de 96, 160 o 256 kbps fuera de casa. Por defecto se conserva el original. FFmpeg viene instalado en la imagen. La conversión usa CPU y espacio temporal del contenedor. No requiere montar otra carpeta ni cambiar la plantilla. [Conexiones, consumo y límites](../README.md#biblioteca-y-calidad-por-conexión).
+
+Si actualizas desde una versión anterior a la 1.3, el escáner volverá a leer las etiquetas para detectar ReplayGain. Puede tardar más de lo habitual según la cantidad de canciones. No hace falta borrar la base de datos ni iniciar otro escaneo.
 
 Al actualizar desde una versión anterior a la 0.8.0, el primer escaneo vuelve a leer los FLAC para detectar etiquetas de género múltiples. Conserva las rutas. **Biblioteca → Listas** incluye cuatro listas inteligentes por cuenta y **Sin género** para revisar etiquetas. El historial de escuchas empieza en la 0.8.0 y se guarda en `/data`. La lista de olvidadas requiere 90 días sin escuchar una pista que ya se hubiera reproducido. Los clientes Subsonic deben enviar `scrobble` para que sus escuchas cuenten.
 
@@ -42,7 +46,7 @@ En **Perfil → Usuarios** puedes crear cuentas normales o de administrador y su
 
 Si pierdes el acceso, prueba primero uno de los códigos de recuperación junto a tu contraseña. Como último recurso, en la terminal del NAS usa `docker exec surko surko recover USUARIO`, sustituyendo `USUARIO` por la cuenta. Abre **Recuperar acceso** y establece otra contraseña con el código temporal. Este proceso cierra sesiones, revoca los dispositivos de esa cuenta y desactiva el 2FA. Vuelve a configurarlo después.
 
-## Escuchar con Surko 1.3
+## Escuchar con Surko 1.4
 
 En **Ajustes de reproducción → Sonido** puedes elegir ReplayGain por pista o álbum y ajustar el ecualizador. En **General**, activa **Reproducción continua** para precargar la pista siguiente en el navegador. Si prefieres fundido, desactiva la reproducción continua. **Ahora suena → Audio** muestra el modo activo y la frecuencia de Web Audio cuando está disponible.
 
@@ -105,7 +109,7 @@ mkdir -p "$dir" && curl -fsSL https://raw.githubusercontent.com/diegoshock/surko
 
 ## Instalación local sin registro
 
-Si descargaste el paquete **Surko-1.3.0-Unraid.zip**, puedes instalarlo sin acceder a GHCR. Elige este método o el anterior. Para el instalador automático deja que el script cree la carpeta de datos.
+Si descargaste el paquete **Surko-1.4.0-Unraid.zip**, puedes instalarlo sin acceder a GHCR. Elige este método o el anterior. Para el instalador automático deja que el script cree la carpeta de datos.
 
 1. Descomprime el ZIP y copia la carpeta completa a un directorio privado del NAS, separado de tu música y de la futura carpeta de datos. Mantén juntos el script, la imagen, su identificador y las sumas de verificación.
 2. En la terminal de Unraid, entra en esa carpeta. Usa una ruta real del servidor para tu biblioteca. Puedes empezar con la carpeta de un álbum. Si tu música está en `/mnt/user/music`, ejecuta lo siguiente.
@@ -121,7 +125,7 @@ El instalador verifica el paquete, carga la imagen local y crea el contenedor `s
 
 ## Alternativa desde Docker en Unraid
 
-Si prefieres gestionar la configuración mediante plantilla, sigue este método en lugar del script. Carga la imagen desde la carpeta descomprimida con `docker load -i surko-1.3.0-amd64.tar.gz`. Prepara una carpeta de datos exclusiva para Surko, escribible por 99:100. Copia `surko-local.xml` como `/boot/config/plugins/dockerMan/templates-user/my-surko.xml` si no existe una plantilla con ese nombre. En **Docker → Add Container**, selecciona la plantilla de usuario y ajusta música, datos y puerto. La etiqueta `surko:1.3.0` es local. Si tu versión de DockerMan intenta descargarla desde Internet, usa el comando manual con la imagen cargada.
+Si prefieres gestionar la configuración mediante plantilla, sigue este método en lugar del script. Carga la imagen desde la carpeta descomprimida con `docker load -i surko-1.4.0-amd64.tar.gz`. Prepara una carpeta de datos exclusiva para Surko, escribible por 99:100. Copia `surko-local.xml` como `/boot/config/plugins/dockerMan/templates-user/my-surko.xml` si no existe una plantilla con ese nombre. En **Docker → Add Container**, selecciona la plantilla de usuario y ajusta música, datos y puerto. La etiqueta `surko:1.4.0` es local. Si tu versión de DockerMan intenta descargarla desde Internet, usa el comando manual con la imagen cargada.
 
 ## Comando manual y reutilización de datos
 
@@ -132,7 +136,7 @@ docker run -d --name surko --read-only --cap-drop=ALL --security-opt=no-new-priv
   -p 4690:4690 \
   --mount type=bind,src=/mnt/user/music,dst=/music,readonly \
   --mount type=bind,src=/mnt/user/appdata/surko,dst=/data \
-  surko:1.3.0
+  surko:1.4.0
 ```
 
 ## Datos y diagnóstico
@@ -141,5 +145,5 @@ docker run -d --name surko --read-only --cap-drop=ALL --security-opt=no-new-priv
 - `/data` contiene la base de datos, incluidos los secretos TOTP y de dispositivos. Protege esta carpeta y sus copias de seguridad. No la compartas por SMB ni la sitúes dentro de la música. Las sesiones web se invalidan al reiniciar el servidor.
 - Escaneo al iniciar y manual. La variable opcional `SURKO_SCAN_MINUTES` permite programar un intervalo en minutos. El valor 0 desactiva la programación para evitar despertar discos por temporizadores.
 - Para detener la prueba, usa **Docker → surko → Stop**. Los archivos de tu biblioteca permanecen intactos.
-- Hay una biblioteca privada compartida, cuentas individuales y accesos por dispositivo. Esta versión sirve los originales. La reproducción depende del navegador, en particular para ALAC. La API Subsonic permite lectura y descarga sin transcodificar. La cola web reproduce la página elegida con un máximo de 60 pistas.
+- Hay una biblioteca privada compartida, cuentas individuales y accesos por dispositivo. El audio web se sirve en calidad original o en MP3 según tus ajustes. La reproducción depende del navegador, en particular para ALAC. La API Subsonic permite lectura y descarga sin transcodificar.
 - La plantilla y el instalador todavía requieren validación en un NAS Unraid real. Esta plantilla manual no implica que Surko ya esté en Community Apps.

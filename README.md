@@ -8,11 +8,32 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.3.0
+## Surko Web 1.4.0
+
+### Biblioteca y calidad por conexión
+
+En **Biblioteca → Canciones** desplázate hacia abajo. La web carga bloques de 60 pistas antes de llegar al final y mantiene las filas anteriores. El contador muestra cuántas has cargado. Si falla la red, pulsa **Reintentar**. También puedes usar **Cargar más** con el teclado.
+
+**Aleatorio** elige entre todas las coincidencias del servidor, incluso si solo has visto las primeras 60. Sin filtros participa toda la biblioteca. Con una búsqueda, favoritos o una lista, se respeta la selección. **Reproducir** conserva el orden. Cada cola web admite hasta 3000 canciones. Si hay más, Aleatorio toma una muestra nueva sin repetir pistas de todo el conjunto. Las listas guardadas mantienen el límite de 300.
+
+En **Ajustes de reproducción → Calidad** puedes mantener el original en casa y reducir el consumo fuera. El ajuste inicial es Original en ambas conexiones. La elección se guarda por cuenta en este navegador. **Ahora suena → Audio** distingue el formato del archivo de la transferencia.
+
+| Perfil fuera de casa | Datos de audio aproximados por hora |
+| --- | --- |
+| MP3 a 96 kbps | 43 MB |
+| MP3 a 160 kbps | 72 MB |
+| MP3 a 256 kbps | 115 MB |
+
+[Ver el selector de calidad](docs/calidad.png) · [Vista móvil](docs/calidad-movil.png)
+
+- **Automática** trata como local una IP privada, localhost o un nombre terminado en `.local` o `.lan`. Si el navegador indica red móvil o ahorro de datos, usa el perfil externo. En una VPN o con un dominio propio puedes forzar **En casa** o **Fuera de casa**. Esta estimación solo cambia la calidad de audio.
+- **MP3** prepara la pista completa en el NAS antes de empezar. La primera escucha puede tardar unos segundos. Permite buscar por tiempo y usar el fundido. La reproducción continua en memoria se suspende hasta volver a Original. Si falla la conversión, puedes reintentar o elegir Original. Los archivos que ya tenían menos bitrate podrían consumir más al convertirlos.
+- **Recursos**. FFmpeg convierte una pista a la vez a estéreo de 44,1 kHz, con un máximo de 45 segundos de conversión y 15 segundos de espera para obtener turno. La caché conserva cuatro archivos temporales de menos de 32 MiB cada uno en `/tmp`. Se liberan al salir de la caché y terminar las lecturas. El montaje de música sigue en solo lectura. Subsonic y ReChord reciben el original.
+- **Medición de referencia**. Convertir cuatro minutos de señal de prueba FLAC estéreo de 24 bits a 48 kHz en el entorno de desarrollo (AMD EPYC 9V74, FFmpeg 7.1.5) consumió 2,58 segundos de CPU a 160 kbps y produjo 4,8 MB. El tiempo real depende del NAS y del archivo.
 
 ### Audio y perfiles en la 1.3
 
-Abre **Ajustes de reproducción** con el icono de deslizadores. La web guarda las preferencias de sonido por cuenta en este navegador. Tras actualizar, el primer escaneo vuelve a leer las etiquetas de la biblioteca una sola vez. Los originales se mantienen en solo lectura.
+Abre **Ajustes de reproducción** con el icono de deslizadores. La web guarda las preferencias de sonido por cuenta en este navegador. Si actualizas desde una versión anterior a la 1.3, el primer escaneo vuelve a leer las etiquetas de la biblioteca una sola vez. Los originales se mantienen en solo lectura.
 
 - **General → Reproducción continua** prepara dos pistas en memoria y programa la segunda en el reloj de Web Audio justo donde termina la primera. Al activarla se suspende el fundido. Al desactivarla se recupera su valor anterior. Usa más memoria y datos, especialmente al saltar entre canciones.
 - **Sonido → ReplayGain** permite normalizar por pista o por álbum. Si falta la ganancia del álbum se usa la de pista. Si ambas faltan se conserva el nivel. Surko lee `REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN` y los picos `REPLAYGAIN_TRACK_PEAK` y `REPLAYGAIN_ALBUM_PEAK`. Limita el aumento al margen del pico y evita amplificar si falta el pico correspondiente.
@@ -36,7 +57,7 @@ Abre **Biblioteca → Artistas** o pulsa el nombre del artista en **Ahora suena*
 
 - **Radio de artista** crea una cola nueva de hasta 30 pistas. Empieza por el artista elegido y alterna su música con otros intérpretes que compartan algún género. Da prioridad a canciones que llevan tiempo sin sonar. Si faltan géneros coincidentes, usa la música del propio artista.
 - **Artistas relacionados** muestra hasta ocho nombres de tu biblioteca según los géneros compartidos y los intérpretes presentes en los álbumes del artista. Los cálculos se hacen en el servidor con las etiquetas del catálogo. Los nombres se respetan tal como están escritos, incluidos los créditos conjuntos.
-- **Álbumes** se agrupan por título y artista del álbum. Si hay varios discos, Surko ordena por disco y número de pista. La ficha incluye los intérpretes por canción, año y géneros disponibles, duración y calidad de los archivos. En **Recién añadidos**, pulsar una portada abre la ficha. **Reproducir** y **Aleatorio** actúan sobre la página actual. Cada página de álbum admite 300 canciones. En la ficha del artista, **Reproducir** toma hasta 300 pistas.
+- **Álbumes** se agrupan por título y artista del álbum. Si hay varios discos, Surko ordena por disco y número de pista. La ficha incluye los intérpretes por canción, año y géneros disponibles, duración y calidad de los archivos. En **Recién añadidos**, pulsar una portada abre la ficha. Cada página del álbum muestra hasta 300 canciones. Los botones de reproducción de la ficha utilizan la selección completa con el límite de la cola web.
 - **Fotos locales** se pueden guardar como `artist.jpg`, `artist.jpeg`, `artist.png` o `artist.webp` de hasta 8 MiB en la carpeta del álbum o un nivel más arriba. Por ejemplo, usa `/music/Vera Norte/artist.jpg` junto a la carpeta `/music/Vera Norte/A contraluz/`. Si no hay foto, Surko muestra una portada. Los fondos toman sus colores de las carátulas.
 
 [Artista en el teléfono](docs/artista-movil.png) · [Álbum en el teléfono](docs/album-movil.png)
@@ -49,7 +70,7 @@ Abre **Biblioteca → Artistas** o pulsa el nombre del artista en **Ahora suena*
 
 ![Punto de escucha en Inicio con canciones de prueba](docs/retomar.png)
 
-Surko guarda un punto de escucha por cuenta en la base de datos de `/data`. Incluye hasta 300 pistas en orden, la canción seleccionada y su posición. Se actualiza aproximadamente cada 10 segundos durante la reproducción, al pausar, saltar a otro momento o editar la cola. Si se pierde la conexión o el navegador se cierra de golpe, puede faltar el último tramo.
+Surko guarda un punto de escucha por cuenta en la base de datos de `/data`. Incluye hasta 3000 pistas en orden, la canción seleccionada y su posición. Se actualiza aproximadamente cada 10 segundos durante la reproducción, al pausar, saltar a otro momento o editar la cola. Si se pierde la conexión o el navegador se cierra de golpe, puede faltar el último tramo.
 
 Al retomar, el otro navegador puede seguir sonando. Sus guardados automáticos ya no sustituyen los de esta pestaña. Si vuelves a iniciar una reproducción o editar la cola allí, ese navegador volverá a guardar tu posición. Esta función cubre la web del servidor. ReChord y otros clientes Subsonic conservan su propia cola.
 
@@ -181,8 +202,8 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 
 - Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. Protege `surko.sqlite3` y sus copias de seguridad, que contienen datos de cuentas y secretos de autenticación. Las sesiones web caducan a los siete días o al reiniciar el servidor.
 - El escáner recorre las carpetas al arrancar y al pulsar **Escanear**. Omite los nombres ocultos y los enlaces simbólicos. Compara tamaño y fecha de modificación antes de leer las etiquetas con Lofty. Las rutas conservan los favoritos al actualizar el archivo. Una pista movida o renombrada se considera nueva.
-- La búsqueda ignora tildes y mayúsculas. Pulsa el título de un álbum para abrir su ficha. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas del catálogo o 300 en una lista guardada.
-- Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo y la frecuencia del contexto Web Audio cuando está activo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
+- La búsqueda ignora tildes y mayúsculas. Pulsa el título de un álbum para abrir su ficha. Se ordenan por artista del álbum, álbum, disco y número de pista. La cola de reproducción se crea independientemente de las páginas que hayas visto.
+- Se sirve el original o el MP3 opcional por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo y la frecuencia del contexto Web Audio cuando está activo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
 - En Docker la navegación ofrece **Inicio**, **Biblioteca** y **Tu experiencia musical**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
@@ -191,14 +212,14 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.3.0 .
+docker build -t surko:1.4.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
 
 ## Desarrollo y pruebas
 
-Node 22 o posterior, Rust 1.91, Linux, Python 3, FFmpeg, Playwright y Chromium. FFmpeg solo se usa para generar los archivos de prueba. La aplicación lee las rutas de las variables SURKO_MUSIC y SURKO_DATA. Sin configurar, usa /music y /data. Escucha en todas las interfaces del puerto 4690.
+Node 22 o posterior, Rust 1.91, Linux, Python 3, FFmpeg, Playwright y Chromium. FFmpeg con libmp3lame permite generar los archivos de prueba y convertir el audio bajo demanda. La aplicación lee las rutas de las variables SURKO_MUSIC y SURKO_DATA. Sin configurar, usa /music y /data. Escucha en todas las interfaces del puerto 4690.
 
 ```bash
 npm ci
@@ -227,6 +248,14 @@ node tests/artwork.cjs
 node tests/smoke.cjs
 node tests/sound.cjs
 node tests/continuous.cjs
+```
+
+Para comprobar el desplazamiento en una biblioteca de 829 canciones, crea enlaces adicionales en el entorno de pruebas. Vuelve a escanear en Biblioteca, espera a que termine y ejecuta la prueba. Usa una carpeta de prueba independiente de tu música.
+
+```bash
+for i in {1..822}; do ln "$SURKO_FIXTURE/music/Vera Norte/A contraluz/01.flac" "$SURKO_FIXTURE/music/Vera Norte/A contraluz/test$i.flac"; done
+# Tras el escaneo
+node tests/catalog.cjs
 ```
 
 Abre `dist/index.html` directamente desde disco para escuchar las cuatro pistas instrumentales de demostración. La letra de la primera pista ilustra el resaltado y no incluye voz. Los créditos y las licencias de las dependencias visuales se incluyen en el HTML. Las referencias de diseño y la hoja de ruta están en [PLAN.md](PLAN.md).

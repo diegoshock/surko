@@ -1,6 +1,7 @@
 mod access;
 mod activity;
 mod clients;
+mod delivery;
 mod discovery;
 mod library;
 mod mixes;
@@ -29,6 +30,7 @@ use tokio_util::io::ReaderStream;
 #[derive(Clone)]
 struct App {
     library: Library,
+    encoder: Arc<delivery::Encoder>,
     access: Arc<Access>,
     resolver: Arc<online::Resolver>,
 }
@@ -125,12 +127,39 @@ async fn cover(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Respon
     }
 }
 
+#[derive(serde::Deserialize)]
+struct Quality {
+    kbps: Option<u16>,
+}
+
+async fn web_audio(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    Query(quality): Query<Quality>,
+    headers: HeaderMap,
+) -> HttpResult<Response> {
+    let Some(kbps) = quality.kbps else {
+        return audio(State(app), Path(id), headers).await;
+    };
+    let (input, _) = blocking(move || app.library.stream(id)).await?;
+    let output = app.encoder.render(input, kbps).await?;
+    range_response(output, "audio/mpeg", headers).await
+}
+
 async fn audio(
     State(app): State<App>,
     Path(id): Path<i64>,
     headers: HeaderMap,
 ) -> HttpResult<Response> {
     let (file, mime) = blocking(move || app.library.stream(id)).await?;
+    range_response(file, mime, headers).await
+}
+
+async fn range_response(
+    file: fs::File,
+    mime: &'static str,
+    headers: HeaderMap,
+) -> HttpResult<Response> {
     let mut file = tokio::fs::File::from_std(file);
     let size = file
         .metadata()
@@ -213,6 +242,7 @@ async fn main() -> anyhow::Result<()> {
     );
     let app = App {
         library: library.clone(),
+        encoder: Arc::default(),
         resolver: Arc::new(online::Resolver::new()?),
         access,
     };
@@ -226,7 +256,7 @@ async fn main() -> anyhow::Result<()> {
             "/resume",
             get(resume::load)
                 .put(resume::save)
-                .layer(DefaultBodyLimit::max(8192)),
+                .layer(DefaultBodyLimit::max(64 * 1024)),
         )
         .route("/theme", put(access::theme))
         .route("/mixes/genres", get(mixes::genres))
@@ -243,7 +273,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/tracks/{id}/radio", get(mixes::radio))
         .route("/tracks/{id}/played", post(smart::played))
         .route("/tracks/{id}/favorite", put(favorite))
-        .route("/tracks/{id}/audio", get(audio))
+        .route("/tracks/{id}/audio", get(web_audio))
         .route("/tracks/{id}/lyrics", get(lyrics))
         .route("/tracks/{id}/lyrics/{provider}", post(online::lookup))
         .route("/artist", get(discovery::profile))

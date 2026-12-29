@@ -267,22 +267,20 @@ export function Discovery({
           )
         ).json()
         songs = items.map(fromRow)
-      } else if (data.profile) {
+      } else {
+        const params = new URLSearchParams(
+          dest.kind === 'artist'
+            ? { artist: dest.name }
+            : { album: dest.name, album_artist: dest.by },
+        )
+        params.set('playback', mode === 'shuffle' ? 'shuffle' : 'ordered')
         const result: Album = await (
-          await api('tracks?' + new URLSearchParams({ artist: dest.name }), {
-            signal: ac.signal,
-          })
+          await api('tracks?' + params, { signal: ac.signal })
         ).json()
         songs = result.items.map(fromRow)
       }
       if (ac.signal.aborted) return
       if (!songs.length) throw Error()
-      if (mode === 'shuffle') {
-        for (let i = songs.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1))
-          ;[songs[i], songs[j]] = [songs[j], songs[i]]
-        }
-      }
       p.repeat = false
       p.queue(songs, 0, mode === 'radio' ? 'Radio de ' + dest.name : dest.name)
       if (mode === 'radio') openQueue()

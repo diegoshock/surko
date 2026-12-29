@@ -14,6 +14,8 @@ export type Tuning = {
   bands: number[]
   continuous: boolean
   fade: number
+  connection: 'auto' | 'home' | 'away'
+  awayRate: number
 }
 
 export function readTuning(raw: string | null): Tuning {
@@ -22,6 +24,8 @@ export function readTuning(raw: string | null): Tuning {
     bands: [...presets.Plano],
     continuous: false,
     fade: 4,
+    connection: 'auto',
+    awayRate: 0,
   }
   try {
     const v = JSON.parse(raw || '{}')
@@ -32,6 +36,9 @@ export function readTuning(raw: string | null): Tuning {
       v.bands.every((n: number) => Number.isInteger(n) && Math.abs(n) <= 9)
     )
       defaults.bands = v.bands
+    if (v.connection === 'home' || v.connection === 'away')
+      defaults.connection = v.connection
+    if ([96, 160, 256].includes(v.awayRate)) defaults.awayRate = v.awayRate
     defaults.continuous = v.continuous === true
     if (Number.isInteger(v.fade) && v.fade >= 0 && v.fade <= 12)
       defaults.fade = v.fade
@@ -39,6 +46,27 @@ export function readTuning(raw: string | null): Tuning {
     /* Ignore damaged local preferences. */
   }
   return defaults
+}
+
+// A hint for choosing audio quality, never an access-control decision.
+// Private destinations can also be reached through a VPN, hence the override.
+export const network = (
+  navigator as Navigator & {
+    connection?: EventTarget & { type?: string; saveData?: boolean }
+  }
+).connection
+export function away(settings: Tuning) {
+  if (settings.connection !== 'auto') return settings.connection === 'away'
+  if (network?.type === 'cellular' || network?.saveData) return true
+  const host = location.hostname
+  return !(
+    host === 'localhost' ||
+    host === '[::1]' ||
+    /\.(local|lan)$/.test(host) ||
+    (/^(?:127|10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(host) &&
+      /^\d+\.\d+\.\d+\.\d+$/.test(host)) ||
+    /^\[(?:f[cd]|fe[89ab])/.test(host)
+  )
 }
 
 // Positive gains require a known matching peak. Never amplify untagged audio.

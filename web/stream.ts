@@ -1,9 +1,10 @@
 import type { Track, Metadata } from './music'
 import { Continuous } from './continuous'
-import { Processing, readTuning, gainDb, type Tuning } from './sound'
+import { Processing, away, readTuning, gainDb, type Tuning } from './sound'
 import { preference, remember } from './lyrics'
 import { Player } from './player'
 
+export const queueLimit = 3000
 export const hosted = /^https?:$/.test(location.protocol)
 export async function api(path: string, init?: RequestInit) {
   const response = await fetch('/api/' + path, init)
@@ -58,13 +59,24 @@ export class StreamPlayer extends Player {
   ) {
     super(redraw)
     this.tuning = readTuning(preference(this.storage))
-    this.fade = this.tuning.continuous ? 0 : this.tuning.fade
+    this.outside = away(this.tuning)
+    this.fade = this.seamless ? 0 : this.tuning.fade
     this.artistInfo = preference(this.storage + '.artists') === 'true'
   }
   private get storage() {
     return 'surko.' + this.owner + '.audio'
   }
   tuning: Tuning
+  outside: boolean
+  get kbps() {
+    return this.outside ? this.tuning.awayRate : 0
+  }
+  get seamless() {
+    return this.tuning.continuous && !this.kbps
+  }
+  connectionChanged = () => {
+    if (this.outside !== away(this.tuning)) this.tune({})
+  }
   artistInfo: boolean
   private graph?: Processing
   private connected = new Map<HTMLAudioElement, MediaElementAudioSourceNode>()
@@ -90,7 +102,7 @@ export class StreamPlayer extends Player {
     )
   }
   get playbackMode() {
-    if (!this.tuning.continuous)
+    if (!this.seamless)
       return this.fade ? 'Fundido de ' + this.fade + ' s' : 'Sin fundido'
     if (this.fallback) return 'Transferencia directa · Sin precarga'
     if (this.stopAfter) return 'Detener al terminar'
@@ -127,12 +139,15 @@ export class StreamPlayer extends Player {
   }
   tune(change: Partial<Tuning>) {
     const before = this.tuning
+    const rate = this.kbps
+    const continuous = this.seamless
     this.tuning = { ...before, ...change }
     remember(this.storage, JSON.stringify(this.tuning))
-    this.fade = this.tuning.continuous ? 0 : this.tuning.fade
+    this.outside = away(this.tuning)
+    this.fade = this.seamless ? 0 : this.tuning.fade
     if (this.playing) this.ensureGraph()
     this.graph?.update(this.tuning)
-    if (before.continuous !== this.tuning.continuous) {
+    if (continuous !== this.seamless || rate !== this.kbps) {
       const resume = this.playing
       this.pause(false)
       this.release(this.current)
@@ -158,7 +173,7 @@ export class StreamPlayer extends Player {
   private ensureGraph() {
     if (
       !this.graph &&
-      !this.tuning.continuous &&
+      !this.seamless &&
       this.tuning.gain === 'off' &&
       !this.tuning.bands.some(Boolean)
     )
@@ -437,7 +452,11 @@ export class StreamPlayer extends Player {
   private makeAudio(track: Track) {
     const audio = new Audio()
     this.link(audio, track)
-    audio.src = '/api/tracks/' + track.remote!.id + '/audio'
+    audio.src =
+      '/api/tracks/' +
+      track.remote!.id +
+      '/audio' +
+      (this.kbps ? '?kbps=' + this.kbps : '')
     audio.volume = this.volume
     audio.playbackRate = this.rate
     return audio
@@ -491,8 +510,9 @@ export class StreamPlayer extends Player {
       this.pause(false)
       this.release(audio)
       this.current = undefined
-      this.message =
-        'No se pudo reproducir. Verifica el formato, el archivo y tu sesión.'
+      this.message = this.kbps
+        ? 'No se pudo preparar el MP3. Reintenta o elige Original en Calidad.'
+        : 'No se pudo reproducir. Verifica el formato, el archivo y tu sesión.'
       this.redraw()
     }
     audio.onended = () => {
@@ -522,7 +542,7 @@ export class StreamPlayer extends Player {
     this.message = ''
     if (this.position >= this.track.length) this.position = 0
     this.ensureGraph()
-    if (this.tuning.continuous && !this.current && !this.fallback) {
+    if (this.seamless && !this.current && !this.fallback) {
       if (await this.continuous(automatic)) return
       this.fallback = true
     }
@@ -541,8 +561,9 @@ export class StreamPlayer extends Player {
       this.fadeTimer = window.setInterval(() => this.mix(), 70)
     } catch (err) {
       if (this.current === audio && (err as Error).name !== 'AbortError')
-        this.message =
-          'No se pudo iniciar el audio. Comprueba la compatibilidad del navegador.'
+        this.message = this.kbps
+          ? 'No se pudo iniciar el MP3. Reintenta o elige Original en Calidad.'
+          : 'No se pudo iniciar el audio. Comprueba la compatibilidad del navegador.'
     }
     this.redraw()
   }
@@ -645,9 +666,8 @@ export class StreamPlayer extends Player {
       return true
     }
     const tracks = this.tracks.filter((t) => t.remote?.id !== track.remote?.id)
-    if (tracks.length >= 300) {
-      this.message =
-        'La cola admite hasta 300 canciones. Quita una antes de añadir otra.'
+    if (tracks.length >= queueLimit) {
+      this.message = `La cola admite hasta ${queueLimit} canciones. Quita una antes de añadir otra.`
       this.redraw()
       return
     }

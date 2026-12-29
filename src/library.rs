@@ -99,6 +99,17 @@ enum View {
     Recent,
 }
 
+#[derive(Deserialize, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Playback {
+    #[default]
+    Page,
+    Ordered,
+    Shuffle,
+}
+
+pub const QUEUE_LIMIT: usize = 3000;
+
 #[derive(Serialize)]
 pub struct Playlist {
     name: String,
@@ -118,6 +129,7 @@ pub struct Filter {
     playlist: Option<String>,
     smart: Option<crate::smart::List>,
     view: View,
+    playback: Playback,
 }
 
 pub(crate) fn normalize(text: &str) -> String {
@@ -476,6 +488,7 @@ impl Library {
                 "GROUP BY album_artist,album ORDER BY album COLLATE NOCASE,album_artist COLLATE NOCASE",
             ),
             View::Recent => (albums, "GROUP BY album_artist,album ORDER BY max(id) DESC"),
+            View::Tracks if f.playback == Playback::Shuffle => (songs, "ORDER BY random()"),
             View::Tracks if f.smart.is_some() => (songs, "ORDER BY slot"),
             View::Tracks if f.playlist.is_some() => (
                 songs,
@@ -486,8 +499,10 @@ impl Library {
                 "ORDER BY album_artist COLLATE NOCASE,album COLLATE NOCASE,disc,number,path",
             ),
         };
-        // Dedicated collections use the full queue capacity.
-        let limit = if f.playlist.is_some() || f.artist.is_some() || f.album.is_some() {
+        // Playback samples the whole filtered selection, independently of display pages.
+        let limit = if matches!(f.view, View::Tracks) && f.playback != Playback::Page {
+            QUEUE_LIMIT
+        } else if f.playlist.is_some() || f.artist.is_some() || f.album.is_some() {
             300
         } else {
             60

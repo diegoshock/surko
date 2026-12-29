@@ -32,7 +32,7 @@ pub async fn save(
     if input.owner != user.id {
         return Err(StatusCode::FORBIDDEN);
     }
-    if !(1..=300).contains(&input.ids.len())
+    if !(1..=crate::library::QUEUE_LIMIT).contains(&input.ids.len())
         || input.index >= input.ids.len()
         || input.ids.iter().any(|&id| id <= 0)
         || input.ids.iter().collect::<HashSet<_>>().len() != input.ids.len()

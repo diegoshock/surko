@@ -1,3 +1,4 @@
+import { network, type Tuning } from './sound'
 import { installFavicon } from './favicon'
 import { createRoot } from 'react-dom/client'
 import {
@@ -580,10 +581,12 @@ function Signal({ p }: { p: Player }) {
       AudioWaveform,
       hosted ? 'Transferencia' : 'Procesamiento',
       hosted
-        ? (server?.buffered
-            ? 'Original · Decodificado en memoria'
-            : 'Original · HTTP Range') +
-          (t.remote?.bitrate ? ' · ' + t.remote.bitrate + ' kbps' : '')
+        ? server?.kbps
+          ? 'MP3 · ' + server.kbps + ' kbps · 44,1 kHz · HTTP Range'
+          : (server?.buffered
+              ? 'Original · Decodificado en memoria'
+              : 'Original · HTTP Range') +
+            (t.remote?.bitrate ? ' · ' + t.remote.bitrate + ' kbps' : '')
         : khz(t.buffer!.sampleRate) +
           ' · Float32 · ' +
           t.buffer!.numberOfChannels +
@@ -803,6 +806,7 @@ function App() {
       }
     }
     if (server) {
+      network?.addEventListener('change', server.connectionChanged)
       window.addEventListener('pagehide', server.flushPlayback)
       document.addEventListener('visibilitychange', server.flushPlayback)
     }
@@ -813,6 +817,7 @@ function App() {
       if (server) {
         window.removeEventListener('pagehide', server.flushPlayback)
         document.removeEventListener('visibilitychange', server.flushPlayback)
+        network?.removeEventListener('change', server.connectionChanged)
         server.dispose()
       }
       window.removeEventListener('keydown', keys)
@@ -1273,7 +1278,7 @@ function App() {
         </div>
         {server && (
           <div className="segments audio-tabs">
-            {['General', 'Sonido', 'En línea'].map((item) => (
+            {['General', 'Sonido', 'Calidad', 'En línea'].map((item) => (
               <button
                 key={item}
                 aria-pressed={category === item}
@@ -1286,6 +1291,62 @@ function App() {
         )}
         {server && category === 'Sonido' ? (
           <Equalizer p={server} />
+        ) : server && category === 'Calidad' ? (
+          <div className="connection-quality">
+            <label>
+              Conexión
+              <select
+                value={server.tuning.connection}
+                onChange={(e) =>
+                  server.tune({
+                    connection: e.target.value as Tuning['connection'],
+                  })
+                }
+              >
+                <option value="auto">Automática</option>
+                <option value="home">En casa</option>
+                <option value="away">Fuera de casa</option>
+              </select>
+            </label>
+            <label>
+              Calidad fuera de casa
+              <select
+                value={server.tuning.awayRate}
+                onChange={(e) =>
+                  server.tune({ awayRate: Number(e.target.value) })
+                }
+              >
+                <option value="0">Original</option>
+                {[96, 160, 256].map((rate) => (
+                  <option key={rate} value={rate}>
+                    MP3 · {rate} kbps · ≈ {Math.round(rate * 0.45)} MB/h
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="delivery" role="status">
+              <AudioWaveform />
+              <div>
+                <strong>{server.outside ? 'Fuera de casa' : 'En casa'}</strong>
+                <p>
+                  {server.kbps
+                    ? 'MP3 · ' + server.kbps + ' kbps'
+                    : 'Calidad original'}
+                </p>
+              </div>
+            </div>
+            <p>
+              En casa se conserva el original. El modo automático usa la
+              dirección del servidor y los datos de red disponibles. Si usas un
+              dominio propio o una VPN, puedes elegir la conexión.
+            </p>
+            {server.tuning.awayRate > 0 && (
+              <p>
+                El NAS prepara el MP3 antes de reproducirlo. Puede tardar unos
+                segundos. La reproducción continua se pausa en este modo.
+              </p>
+            )}
+          </div>
         ) : server && category === 'En línea' ? (
           <>
             {hosted && (
@@ -1328,7 +1389,8 @@ function App() {
                 <label>
                   <input
                     type="checkbox"
-                    checked={server.tuning.continuous}
+                    checked={server.seamless}
+                    disabled={!!server.kbps}
                     onChange={(e) =>
                       server.tune({ continuous: e.target.checked })
                     }
@@ -1336,13 +1398,13 @@ function App() {
                   Reproducción continua
                 </label>
                 <p>
-                  Prepara la pista siguiente sin fundido. Usa más memoria y
-                  datos. Si un archivo es demasiado grande o incompatible, se
-                  reproduce por transferencia directa.
+                  {server.kbps
+                    ? 'Disponible al elegir calidad original.'
+                    : 'Prepara la pista siguiente sin fundido. Usa más memoria y datos. Si un archivo es demasiado grande o incompatible, se reproduce por transferencia directa.'}
                 </p>
               </div>
             )}
-            {!server?.tuning.continuous && (
+            {!server?.seamless && (
               <>
                 {' '}
                 <label>
@@ -1409,7 +1471,7 @@ function App() {
             </label>
             <p>
               {hosted
-                ? server?.tuning.continuous
+                ? server?.seamless
                   ? 'En Audio puedes ver si la siguiente canción ya está programada.'
                   : 'El fundido depende del navegador y de la conexión. Con 0 s la siguiente pista empieza al finalizar la actual.'
                 : 'Demo instrumental. La letra ilustra la sincronización y no incluye voz.'}

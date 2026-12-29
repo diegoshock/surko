@@ -101,7 +101,7 @@ second.request("resume", point, 403, "PUT")
 second.request("resume?owner=1", status=403)
 assert second.request(f"resume?owner={uid}") is None
 for invalid in [dict(ids=[]), dict(ids=[track, track]), dict(index=2), dict(position_ms=-1),
-                dict(source="X"*161), dict(ids=list(range(1, 302))), dict(writer="bad")]:
+                dict(source="X"*161), dict(ids=list(range(1, 3002))), dict(writer="bad")]:
     admin.request("resume", dict(point, **invalid), 400, "PUT")
 admin.request("resume", point, 204, "PUT")
 admin.request("resume", dict(point, sequence=3, claim=False), 204, "PUT")

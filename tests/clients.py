@@ -224,6 +224,12 @@ try:
     assert album["total"] == 504 and len(album["items"]) == 300
     remaining = web(album_path + "&offset=300")["items"]
     assert len({t["id"] for t in album["items"] + remaining}) == 504
+    ordered = web("tracks?playback=ordered")["items"]
+    shuffled = web("tracks?playback=shuffle")["items"]
+    assert len(ordered) == len(shuffled) == 507 and ordered[:60] == web("tracks")["items"]
+    assert {t["id"] for t in shuffled} == {t["id"] for t in ordered} and shuffled != ordered
+    assert len(web(album_path + "&playback=shuffle")["items"]) == 504
+    assert len(web("tracks?playback=shuffle&q=orbita")["items"]) == 1
     mix = web("artist/radio?name=Vera+Norte")
     assert len({t["id"] for t in mix}) == len(mix) == 30
     # A full preview of the indexed catalog, including results past the first page.
