@@ -8,7 +8,9 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.4.0
+## Surko Web 1.4.1
+
+En **Ahora suena**, la [barra inferior del escritorio](docs/barra-artista.png) muestra la carátula y el artista. Pulsa ahí para abrir su ficha. El formato y la calidad se consultan en el distintivo bajo el título. En las demás vistas, el minirreproductor mantiene el título, el artista y la carátula.
 
 ### Biblioteca y calidad por conexión
 
@@ -212,7 +214,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.4.0 .
+docker build -t surko:1.4.1 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

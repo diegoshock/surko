@@ -837,9 +837,8 @@ input[type='range']::-moz-range-thumb {
   height: 44px;
   border-radius: 11px;
 }
-.device .lucide {
-  width: 23px;
-  height: 23px;
+.device .player-art img {
+  object-fit: cover;
 }
 .device strong {
   font-size: 14px;

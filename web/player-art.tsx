@@ -87,7 +87,8 @@ export function usePlayerArt(track: Track) {
     // only have the fade. Neither should be cut short by a slow first paint.
     if (
       event.animationName === 'cover-light' ||
-      (event.animationName === 'cover-arrive' && layer.closest('.device'))
+      (event.animationName === 'cover-arrive' &&
+        layer.closest('.app:not(.immersive) .device'))
     ) {
       retireOutgoing()
     }

@@ -55,6 +55,21 @@ async function test(browser) {
   await settled()
   const src = await current.locator('img').getAttribute('src')
   assert.ok(src.startsWith('blob:'))
+  const footer = page.locator('footer .device')
+  async function checkFooter() {
+    const artist = await page.locator('.caption p button').first().innerText()
+    assert.equal(await footer.innerText(), artist)
+    assert.equal(
+      await footer.locator('img').getAttribute('src'),
+      await current.locator('img').getAttribute('src'),
+    )
+    assert.equal(
+      await footer.getAttribute('aria-label'),
+      'Ver artista ' + artist,
+    )
+    assert.ok(await page.locator('.fidelity').isVisible())
+  }
+  await checkFooter()
   await page.evaluate(() => {
     window.hold = true
     window.effects = []
@@ -85,6 +100,7 @@ async function test(browser) {
   )
   await page.evaluate(() => window.pending.pop()())
   await settled()
+  await checkFooter()
   assert.equal(ids.length, 3)
   assert.equal(await current.getAttribute('data-cover'), ids[2])
   assert.notEqual(await current.locator('img').getAttribute('src'), src)

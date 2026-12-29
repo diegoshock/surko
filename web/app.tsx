@@ -35,7 +35,6 @@ import {
   FastForward,
   FileAudio,
   Tags,
-  Laptop,
   Play,
   Pause,
   Repeat1,
@@ -1171,22 +1170,24 @@ function App() {
             <div className="controls">
               <button
                 className="device"
-                aria-label={playing ? 'Información de audio' : 'Ahora suena'}
+                aria-label={
+                  !playing
+                    ? 'Ahora suena'
+                    : p.track.remote
+                      ? 'Ver artista ' + p.track.artist
+                      : 'Información de audio'
+                }
+                title={playing ? p.track.artist : p.track.title}
                 onClick={() => {
-                  navigate('playing')
-                  if (playing) setTab(2)
+                  if (!playing) navigate('playing')
+                  else if (p.track.remote) explore(artistPage(p.track.artist))
+                  else setTab(2)
                 }}
               >
-                {playing ? <Laptop /> : <PlayerArt small frames={frames} />}
+                <PlayerArt small frames={frames} />
                 <div>
-                  <strong>{playing ? 'Este equipo' : p.track.title}</strong>
-                  <p>
-                    {playing
-                      ? hosted
-                        ? quality(p.track)
-                        : khz(p.track.buffer!.sampleRate) + ' · Web Audio'
-                      : p.track.artist}
-                  </p>
+                  <strong>{playing ? p.track.artist : p.track.title}</strong>
+                  {!playing && <p>{p.track.artist}</p>}
                 </div>
               </button>
               <div className="buttons">
