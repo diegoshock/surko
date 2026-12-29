@@ -22,6 +22,14 @@ sed -e "s@ghcr.io/diegoshock/surko:latest@$image@" -e '/<Registry>/d' \
   cd "$work/$name"
   docker image inspect "$image" --format '{{.Id}}' > imagen.id
   docker save "$image" | gzip -3 > "surko-$version-amd64.tar.gz"
+  # Docker with containerd identifies the manifest, classic Docker the config.
+  # Include both exact IDs from this build in the checksummed installer.
+  tar -xOzf "surko-$version-amd64.tar.gz" manifest.json | node -e '
+    const [image] = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const digest = image.Config.split("/").pop().replace(/\.json$/, "")
+    if (!/^[0-9a-f]{64}$/.test(digest)) throw Error("ID de configuración inválido")
+    console.log("sha256:" + digest)
+  ' >> imagen.id
   sha256sum "surko-$version-amd64.tar.gz" imagen.id > SHA256SUMS.txt
 )
 (

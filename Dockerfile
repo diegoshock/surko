@@ -20,6 +20,9 @@ COPY --from=server /surko /usr/local/bin/surko
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /music /data && chown 99:100 /data
+# Unraid mounts the root filesystem read-only. Temporary audio files are
+# unlinked immediately after creation in the writable data volume.
+ENV TMPDIR=/data
 USER 99:100
 EXPOSE 4690
 ENTRYPOINT ["/usr/local/bin/surko"]

@@ -19,12 +19,17 @@ fi
 cd -- "$(dirname -- "$0")"
 sha256sum --check SHA256SUMS.txt
 image=surko:1.4.0
+surko_image_matches() {
+  local id
+  id=$(docker image inspect --format '{{.Id}}' "$image") || return 1
+  [[ $id =~ ^sha256:[0-9a-f]{64}$ ]] && grep -Fxq -- "$id" imagen.id
+}
 if docker image inspect "$image" >/dev/null 2>&1; then
-  [[ $(docker image inspect --format '{{.Id}}' "$image") == "$(cat imagen.id)" ]] || fail_surko "Ya existe otra imagen con la etiqueta $image."
+  surko_image_matches || fail_surko "Ya existe otra imagen con la etiqueta $image."
 else
   docker load -i surko-1.4.0-amd64.tar.gz
 fi
-[[ $(docker image inspect --format '{{.Id}}' "$image") == "$(cat imagen.id)" ]] || fail_surko 'La imagen cargada no coincide con la versión esperada.'
+surko_image_matches || fail_surko 'La imagen cargada no coincide con la versión esperada.'
 if command -v ss >/dev/null && ss -H -lnt "sport = :$port" | grep -q .; then
   fail_surko "Puerto $port en uso. Prueba con PUERTO=4691 bash instalar.sh y la ruta de tu música."
 fi
