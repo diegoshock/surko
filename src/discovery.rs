@@ -178,8 +178,22 @@ pub async fn radio(
     }).await
 }
 
-pub async fn portrait(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Response> {
-    match blocking(move || app.library.portrait(id)).await? {
+#[derive(Deserialize)]
+pub struct PortraitOptions {
+    #[serde(default)]
+    fallback: bool,
+}
+pub async fn portrait(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    Query(opts): Query<PortraitOptions>,
+) -> HttpResult<Response> {
+    match blocking(move || match app.library.portrait(id)? {
+        None if opts.fallback => app.library.cover(id),
+        image => Ok(image),
+    })
+    .await?
+    {
         Some((mime, data)) => Ok(([(header::CONTENT_TYPE, mime)], data).into_response()),
         None => Ok(StatusCode::NO_CONTENT.into_response()),
     }

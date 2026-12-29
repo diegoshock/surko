@@ -14,7 +14,7 @@ import {
   Radio,
   Shuffle,
 } from 'lucide-react'
-import { Artwork } from './art'
+import { Artwork, Cover } from './art'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 import type { Track } from './music'
 
@@ -94,18 +94,81 @@ function albumInfo(tracks: Track[]) {
   }
 }
 
-export function Portrait({ track, name }: { track: Track; name: string }) {
+type Biography = {
+  text: string
+  link: string
+  language: string
+  image?: string
+  credit?: string
+}
+function useBiography(enabled: boolean, name: string, id?: number) {
+  const [entry, set] = useState<Biography | null>()
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    set(undefined)
+    fail(false)
+    if (!enabled || !id) return
+    const ac = new AbortController()
+    api('artist/info', {
+      signal: ac.signal,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, id }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (!ac.signal.aborted) set(data)
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) fail(true)
+      })
+    return () => ac.abort()
+  }, [enabled, name, id])
+  return { entry: enabled ? entry : undefined, failed }
+}
+
+export function Portrait({
+  track,
+  name,
+  photo,
+}: {
+  track: Track
+  name: string
+  photo?: string
+}) {
+  const [ready, show] = useState(false)
   const [missing, fail] = useState(false)
-  if (missing || track.remote!.album_artist !== name)
-    return <Artwork t={track} small />
+  const url =
+    '/api/tracks/' +
+    track.remote!.id +
+    (track.remote!.album_artist === name ? '/portrait?fallback=true' : '/cover')
   return (
-    <img
-      className="art"
-      alt=""
-      loading="lazy"
-      src={'/api/tracks/' + track.remote!.id + '/portrait'}
-      onError={() => fail(true)}
-    />
+    <span className="art portrait" aria-hidden="true">
+      <span className="portrait-initial">
+        {name.trim().slice(0, 1).toUpperCase()}
+      </span>
+      {missing ? (
+        <Cover art={track.art} small />
+      ) : (
+        <img
+          className={ready ? 'loaded' : ''}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          src={url}
+          onLoad={() => show(true)}
+          onError={() => fail(true)}
+        />
+      )}
+      {photo && (
+        <img
+          key={photo.slice(-48)}
+          alt=""
+          src={photo}
+          onLoad={(e) => e.currentTarget.classList.add('loaded')}
+        />
+      )}
+    </span>
   )
 }
 export function Discovery({
@@ -237,6 +300,11 @@ export function Discovery({
   const profile = data?.profile
   const tracks = data?.tracks || []
   const hero = profile ? fromRow(profile.albums[0].track) : tracks[0]
+  const { entry: bio, failed: offline } = useBiography(
+    p.artistInfo,
+    dest.name,
+    profile ? hero?.remote?.id : undefined,
+  )
   const album = data && !profile ? albumInfo(tracks) : undefined
   const genres = profile?.genres || album?.genres || []
   const large = data && data.total > 300
@@ -252,15 +320,19 @@ export function Discovery({
             <Artwork t={hero} small />
           </div>
         )}
-        {hero && (
-          <div className="detail-art">
-            {profile ? (
-              <Portrait key={hero.remote!.id} track={hero} name={dest.name} />
+        <div className="detail-art">
+          {hero &&
+            (profile ? (
+              <Portrait
+                key={hero.remote!.id}
+                track={hero}
+                name={dest.name}
+                photo={bio?.image}
+              />
             ) : (
               <Artwork t={hero} />
-            )}
-          </div>
-        )}
+            ))}
+        </div>
         <div className="detail-info">
           <span className="detail-label">
             {dest.kind === 'artist' ? (
@@ -344,6 +416,35 @@ export function Discovery({
           )}
         </div>
       </section>
+      {profile && p.artistInfo && (
+        <details className="artist-bio">
+          <summary>
+            Biografía
+            {bio && ' · Wikipedia (' + bio.language.toUpperCase() + ')'}
+          </summary>
+          {bio ? (
+            <>
+              <p>{bio.text}</p>
+              <a href={bio.link} target="_blank" rel="noreferrer">
+                Wikipedia · CC BY-SA
+              </a>
+              {bio.credit && (
+                <a href={bio.credit} target="_blank" rel="noreferrer">
+                  Foto y licencia en Commons
+                </a>
+              )}
+            </>
+          ) : (
+            <p>
+              {offline
+                ? 'Wikipedia no está disponible.'
+                : bio === null
+                  ? 'Sin coincidencia musical para este nombre.'
+                  : 'Consultando Wikipedia…'}
+            </p>
+          )}
+        </details>
+      )}
       {error ? (
         <p role="alert">
           {error}{' '}

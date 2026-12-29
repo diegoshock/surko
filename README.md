@@ -8,7 +8,25 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.2.0
+## Surko Web 1.3.0
+
+### Audio y perfiles en la 1.3
+
+Abre **Ajustes de reproducción** con el icono de deslizadores. La web guarda las preferencias de sonido por cuenta en este navegador. Tras actualizar, el primer escaneo vuelve a leer las etiquetas de la biblioteca una sola vez. Los originales se mantienen en solo lectura.
+
+- **General → Reproducción continua** prepara dos pistas en memoria y programa la segunda en el reloj de Web Audio justo donde termina la primera. Al activarla se suspende el fundido. Al desactivarla se recupera su valor anterior. Usa más memoria y datos, especialmente al saltar entre canciones.
+- **Sonido → ReplayGain** permite normalizar por pista o por álbum. Si falta la ganancia del álbum se usa la de pista. Si ambas faltan se conserva el nivel. Surko lee `REPLAYGAIN_TRACK_GAIN`, `REPLAYGAIN_ALBUM_GAIN` y los picos `REPLAYGAIN_TRACK_PEAK` y `REPLAYGAIN_ALBUM_PEAK`. Limita el aumento al margen del pico y evita amplificar si falta el pico correspondiente.
+- **Sonido → Ecualizador** ofrece seis bandas de 60 Hz a 12 kHz, con ajustes de ±9 dB. Puedes elegir Cálido, Voces, Rock o Electrónica, ajustar cada banda y volver a Plano. Se reserva margen según la banda con mayor realce.
+- **Ahora suena → Audio** distingue el archivo original, la transferencia y el procesamiento. Con Web Audio activo muestra la frecuencia de muestreo del contexto. La frecuencia física y la profundidad de bits del DAC quedan sin verificar.
+- **En línea → Fotos y biografías** permite que el servidor consulte el nombre del artista al abrir su ficha. Está desactivado inicialmente. Surko busca un artículo musical del mismo nombre en Wikipedia en español y después en inglés. Si no hay foto local, intenta obtener la miniatura desde Wikimedia Commons. La ficha incluye enlaces al artículo y a los créditos de la imagen. Las coincidencias pueden ser incompletas o ambiguas. No se modifican archivos del NAS.
+
+Al volver de una ficha, Surko conserva la cuadrícula de artistas y sus imágenes cargadas. En la primera visita, cada retrato tiene espacio reservado y muestra una inicial hasta que llega la foto o la portada.
+
+![Ecualizador de seis bandas en Surko Web](docs/ecualizador.png)
+
+[Ecualizador en el teléfono](docs/ecualizador-movil.png) · [Información de audio](docs/audio.png)
+
+**Límites de la reproducción continua.** Se admite audio mono o estéreo de hasta 64 MiB por archivo y 96 MiB estimados de PCM por pista. Si se excede un límite, el navegador no puede decodificar la pista o la siguiente no llega a tiempo, se usa la reproducción nativa y puede haber una pausa. Los silencios grabados en el archivo se conservan. Las pruebas comparan las muestras de una unión FLAC en Chromium. El resultado depende del formato, navegador, memoria y red.
 
 ### Artistas y álbumes
 
@@ -164,7 +182,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 - Monta la biblioteca en `/music` en solo lectura y una carpeta privada de Surko en `/data` con escritura. Protege `surko.sqlite3` y sus copias de seguridad, que contienen datos de cuentas y secretos de autenticación. Las sesiones web caducan a los siete días o al reiniciar el servidor.
 - El escáner recorre las carpetas al arrancar y al pulsar **Escanear**. Omite los nombres ocultos y los enlaces simbólicos. Compara tamaño y fecha de modificación antes de leer las etiquetas con Lofty. Las rutas conservan los favoritos al actualizar el archivo. Una pista movida o renombrada se considera nueva.
 - La búsqueda ignora tildes y mayúsculas. Pulsa el título de un álbum para abrir su ficha. Se ordenan por artista del álbum, álbum, disco y número de pista. Al reproducir se usa la página visible como cola, hasta 60 pistas del catálogo o 300 en una lista guardada.
-- Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
+- Se sirven los archivos originales por HTTP con rangos de bytes. El navegador decide qué formatos decodifica. El escáner reconoce formatos como FLAC, MP3, Opus, Ogg, WAV y M4A. **Audio** muestra los datos del archivo y la frecuencia del contexto Web Audio cuando está activo. La salida del DAC queda sin verificar. El navegador controla el fundido mediante dos reproductores y el resultado depende de la compatibilidad y la conexión.
 - La portada se toma de un archivo de carpeta como `cover.jpg`, `folder.jpg`, `cover.png` o de las etiquetas de la pista. Límite de 8 MiB por imagen. El color se calcula en el navegador. Si no hay portada, se dibuja una ilustración.
 - Junto a `tema.flac` puedes poner `tema.elrc` o `tema.lrc` en UTF-8 de hasta 256 KiB. Por ejemplo, `[00:04.00]<00:04.00>Agua <00:05.50>clara` activa el resaltado por palabra. Un LRC con marcas solo de línea conserva esa precisión.
 - En Docker la navegación ofrece **Inicio**, **Biblioteca** y **Tu experiencia musical**. Solo la demo HTML abierta directamente desde el equipo incluye **Música local**.
@@ -173,7 +191,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.2.0 .
+docker build -t surko:1.3.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -207,6 +225,8 @@ node tests/resume.cjs
 node tests/discovery.cjs
 node tests/artwork.cjs
 node tests/smoke.cjs
+node tests/sound.cjs
+node tests/continuous.cjs
 ```
 
 Abre `dist/index.html` directamente desde disco para escuchar las cuatro pistas instrumentales de demostración. La letra de la primera pista ilustra el resaltado y no incluye voz. Los créditos y las licencias de las dependencias visuales se incluyen en el HTML. Las referencias de diseño y la hoja de ruta están en [PLAN.md](PLAN.md).

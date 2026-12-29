@@ -247,6 +247,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/tracks/{id}/lyrics", get(lyrics))
         .route("/tracks/{id}/lyrics/{provider}", post(online::lookup))
         .route("/artist", get(discovery::profile))
+        .route("/artist/info", post(online::artist_info))
         .route("/artist/radio", get(discovery::radio))
         .route("/tracks/{id}/portrait", get(discovery::portrait))
         .route("/tracks/{id}/cover", get(cover))

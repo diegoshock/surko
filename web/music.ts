@@ -27,6 +27,11 @@ export interface Metadata {
   id: number
   number: number
   disc: number
+  track_gain: number | null
+  album_gain: number | null
+  track_peak: number | null
+  album_peak: number | null
+  channels: number | null
   album_artist: string
   format: string
   favorite: boolean

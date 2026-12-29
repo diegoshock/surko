@@ -4318,3 +4318,194 @@ option {
     gap: 4px;
   }
 }
+
+/* Reserve the whole crop even while the network or decoder is busy. */
+.catalog .tiles.artists {
+  animation: none;
+}
+.portrait {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--accent) 14%, #17161c),
+    #18161c
+  );
+  aspect-ratio: 1;
+}
+.portrait .portrait-initial {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  font-size: clamp(30px, 3vw, 54px);
+  font-weight: 750;
+  color: var(--ink);
+  opacity: 0.56;
+}
+.portrait > img,
+.catalog .portrait > .art {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  margin: 0;
+  translate: none;
+  box-shadow: none;
+  outline: none;
+  border-radius: 0;
+}
+.portrait img {
+  opacity: 0;
+  transition: opacity 170ms ease-out;
+}
+.portrait img.loaded {
+  opacity: 1;
+}
+.catalog .tiles button:hover .portrait > .art {
+  translate: none;
+}
+.detail-hero {
+  min-height: clamp(270px, 22vw, 370px);
+}
+.artist-bio {
+  margin-top: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 14px 18px;
+}
+.artist-bio summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 700;
+}
+.artist-bio p {
+  line-height: 1.6;
+  margin: 12px 0;
+  max-width: 90ch;
+  white-space: pre-line;
+}
+.artist-bio a {
+  color: var(--accent);
+  font-size: 13px;
+  margin-right: 15px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .portrait img {
+    transition: none;
+  }
+}
+.sound-settings {
+  max-height: 90dvh;
+  overflow-y: auto;
+  width: min(94vw, 458px);
+}
+.sound-settings .audio-tabs {
+  display: flex;
+  width: 100%;
+  margin: 18px 0 24px;
+}
+.sound-settings .audio-tabs button {
+  flex: 1;
+  padding: 9px 2px;
+  white-space: nowrap;
+}
+.sound-settings .lyrics-option + .lyrics-option {
+  margin-top: 23px;
+}
+.sound-settings label {
+  margin: 17px 0;
+}
+.sound-settings select {
+  margin-top: 8px;
+}
+.equalizer label:first-child {
+  margin-bottom: 8px;
+}
+.equalizer .heading {
+  margin: 25px 0 10px;
+  gap: 10px;
+}
+.equalizer .heading button {
+  font-size: 13px;
+  color: var(--ink);
+  padding: 6px;
+}
+.equalizer .heading svg {
+  width: 15px;
+  height: 15px;
+}
+.eq-presets {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.eq-presets button {
+  flex: 1;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  border: 1px solid var(--edge);
+  background: #ffffff08;
+}
+.eq-presets button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.eq-panel {
+  border: 1px solid var(--edge);
+  background: #08070a38;
+  border-radius: 19px;
+  margin: 16px 0 8px;
+  color: var(--accent);
+  padding: 11px 6px 14px;
+}
+.eq-panel svg {
+  width: 100%;
+  height: 72px;
+}
+.eq-bands {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.eq-bands label,
+.eq-bands label:first-child {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 12px;
+  margin: 0;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.eq-bands span {
+  color: var(--ink);
+  font-weight: 750;
+}
+.eq-bands input[type='range'] {
+  appearance: auto;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  height: 132px;
+  width: 32px;
+  background: none;
+  accent-color: var(--accent);
+  touch-action: none;
+  margin: 9px 0;
+}
+@media (max-width: 480px) {
+  .sound-settings {
+    padding: 18px;
+  }
+  .eq-presets button {
+    padding: 6px;
+  }
+  .eq-bands input[type='range'] {
+    height: 112px;
+  }
+}

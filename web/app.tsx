@@ -50,6 +50,7 @@ import {
   AudioWaveform,
   Headphones,
 } from 'lucide-react'
+import { Equalizer } from './equalizer'
 import { AccessGate, Profile, useAccount } from './accounts'
 import { Mark, Artwork } from './art'
 import { PlayerArt, usePlayerArt, type PlayerFrames } from './player-art'
@@ -552,6 +553,7 @@ function Lyrics({
 
 function Signal({ p }: { p: Player }) {
   const t = p.track
+  const server = p instanceof StreamPlayer ? p : null
   const rows = [
     [Disc3, t.album, t.artist],
     ...(t.remote
@@ -578,7 +580,9 @@ function Signal({ p }: { p: Player }) {
       AudioWaveform,
       hosted ? 'Transferencia' : 'Procesamiento',
       hosted
-        ? 'Original · HTTP Range' +
+        ? (server?.buffered
+            ? 'Original · Decodificado en memoria'
+            : 'Original · HTTP Range') +
           (t.remote?.bitrate ? ' · ' + t.remote.bitrate + ' kbps' : '')
         : khz(t.buffer!.sampleRate) +
           ' · Float32 · ' +
@@ -590,13 +594,27 @@ function Signal({ p }: { p: Player }) {
       'Reproducción',
       p.rate +
         '× · ' +
-        (p.fade ? 'Fundido de ' + p.fade + ' s' : 'Sin fundido'),
+        (server
+          ? server.playbackMode
+          : p.fade
+            ? 'Fundido de ' + p.fade + ' s'
+            : 'Sin fundido'),
     ],
+    ...(server
+      ? [
+          [SlidersHorizontal, 'ReplayGain', server.gainLabel] as const,
+          [
+            AudioLines,
+            'Ecualizador',
+            server.tuning.bands.some(Boolean) ? '6 bandas · Activo' : 'Plano',
+          ] as const,
+        ]
+      : []),
     [
       Headphones,
       'Salida del navegador',
-      hosted
-        ? 'Reproductor nativo del navegador'
+      server
+        ? server.output
         : p.ctx
           ? khz(p.ctx.sampleRate) + ' · Web Audio'
           : 'Pendiente de iniciar audio',
@@ -845,7 +863,11 @@ function App() {
     }
   }, [p, p.track])
   const fav = p.track.remote?.favorite ?? liked.includes(p.index)
-  const settings = () => prefs.current!.showModal()
+  const [category, section] = useState('General')
+  const settings = () => {
+    section('General')
+    prefs.current!.showModal()
+  }
   const open = () => file.current!.click()
   const recentVolume = useRef(0.75)
   return (
@@ -1238,89 +1260,162 @@ function App() {
           <X />
         </button>
       )}
-      <dialog ref={prefs} aria-label="Ajustes de reproducción">
+      <dialog
+        ref={prefs}
+        className={server ? 'sound-settings' : undefined}
+        aria-label="Ajustes de reproducción"
+      >
         <div className="heading">
           <h2>Reproducción</h2>
           <Tool label="Cerrar" onClick={() => prefs.current!.close()}>
             <X />
           </Tool>
         </div>
-        {hosted && (
-          <div className="lyrics-option">
-            <label>
-              <input
-                type="checkbox"
-                checked={online}
-                onChange={(e) => toggleOnline(e.target.checked)}
-              />
-              Buscar letras en línea
-            </label>
-            <p>
-              Si falta la letra local, consulta LyricsPlus y LRCLIB con título,
-              artista y duración. Solo para este navegador.
-            </p>
+        {server && (
+          <div className="segments audio-tabs">
+            {['General', 'Sonido', 'En línea'].map((item) => (
+              <button
+                key={item}
+                aria-pressed={category === item}
+                onClick={() => section(item)}
+              >
+                {item}
+              </button>
+            ))}
           </div>
         )}
-        <label>
-          Fundido entre pistas <b>{p.fade ? p.fade + ' s' : 'Desactivado'}</b>
-          <input
-            type="range"
-            min="0"
-            max="12"
-            value={p.fade}
-            style={pc(p.fade / 12)}
-            onChange={(e) => p.restart(() => (p.fade = +e.target.value))}
-          />
-        </label>
-        <label>
-          {hosted ? 'Velocidad' : 'Velocidad y tono'} <b>{p.rate}×</b>
-          <input
-            type="range"
-            min=".5"
-            max="2"
-            step=".1"
-            value={p.rate}
-            style={pc((p.rate - 0.5) / 1.5)}
-            onChange={(e) => p.restart(() => (p.rate = +e.target.value))}
-          />
-        </label>
-        <label>
-          Temporizador
-          <select
-            value={p.stopAfter ? -1 : p.deadline ? 1 : 0}
-            onChange={(e) => p.setTimer(+e.target.value)}
-          >
-            <option value="0">Desactivado</option>
-            {p.deadline > 0 && (
-              <option value="1" disabled>
-                Quedan {time(Math.max(0, (p.deadline - Date.now()) / 1000))}
-              </option>
+        {server && category === 'Sonido' ? (
+          <Equalizer p={server} />
+        ) : server && category === 'En línea' ? (
+          <>
+            {hosted && (
+              <div className="lyrics-option">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={online}
+                    onChange={(e) => toggleOnline(e.target.checked)}
+                  />
+                  Buscar letras en línea
+                </label>
+                <p>
+                  Si falta la letra local, consulta LyricsPlus y LRCLIB con
+                  título, artista y duración. Solo para este navegador.
+                </p>
+              </div>
             )}
-            <option value="-1">Al terminar esta canción</option>
-            {[15, 30, 60].map((n) => (
-              <option key={n} value={n}>
-                {n} min
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Volumen <b>{Math.round(p.volume * 100)} %</b>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step=".01"
-            value={p.volume}
-            style={pc(p.volume)}
-            onChange={(e) => p.setVolume(+e.target.value)}
-          />
-        </label>
-        <p>
-          {hosted
-            ? 'El fundido depende del navegador y de la conexión. Con 0 s la siguiente pista empieza al finalizar la actual.'
-            : 'Demo instrumental. La letra ilustra la sincronización y no incluye voz.'}
-        </p>
+            <div className="lyrics-option">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={server.artistInfo}
+                  onChange={(e) => server.artists(e.target.checked)}
+                />
+                Fotos y biografías
+              </label>
+              <p>
+                Al abrir una ficha, tu servidor busca el nombre del artista en
+                Wikipedia y solicita la foto a Wikimedia Commons si falta la
+                local. No envía tus canciones. Solo para esta cuenta y
+                navegador.
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            {server && (
+              <div className="lyrics-option">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={server.tuning.continuous}
+                    onChange={(e) =>
+                      server.tune({ continuous: e.target.checked })
+                    }
+                  />
+                  Reproducción continua
+                </label>
+                <p>
+                  Prepara la pista siguiente sin fundido. Usa más memoria y
+                  datos. Si un archivo es demasiado grande o incompatible, se
+                  reproduce por transferencia directa.
+                </p>
+              </div>
+            )}
+            {!server?.tuning.continuous && (
+              <>
+                {' '}
+                <label>
+                  Fundido entre pistas{' '}
+                  <b>{p.fade ? p.fade + ' s' : 'Desactivado'}</b>
+                  <input
+                    type="range"
+                    min="0"
+                    max="12"
+                    value={p.fade}
+                    style={pc(p.fade / 12)}
+                    onChange={(e) =>
+                      server
+                        ? server.tune({ fade: +e.target.value })
+                        : p.restart(() => (p.fade = +e.target.value))
+                    }
+                  />
+                </label>
+              </>
+            )}
+            <label>
+              {hosted ? 'Velocidad' : 'Velocidad y tono'} <b>{p.rate}×</b>
+              <input
+                type="range"
+                min=".5"
+                max="2"
+                step=".1"
+                value={p.rate}
+                style={pc((p.rate - 0.5) / 1.5)}
+                onChange={(e) => p.restart(() => (p.rate = +e.target.value))}
+              />
+            </label>
+            <label>
+              Temporizador
+              <select
+                value={p.stopAfter ? -1 : p.deadline ? 1 : 0}
+                onChange={(e) => p.setTimer(+e.target.value)}
+              >
+                <option value="0">Desactivado</option>
+                {p.deadline > 0 && (
+                  <option value="1" disabled>
+                    Quedan {time(Math.max(0, (p.deadline - Date.now()) / 1000))}
+                  </option>
+                )}
+                <option value="-1">Al terminar esta canción</option>
+                {[15, 30, 60].map((n) => (
+                  <option key={n} value={n}>
+                    {n} min
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Volumen <b>{Math.round(p.volume * 100)} %</b>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step=".01"
+                value={p.volume}
+                style={pc(p.volume)}
+                onChange={(e) => p.setVolume(+e.target.value)}
+              />
+            </label>
+            <p>
+              {hosted
+                ? server?.tuning.continuous
+                  ? 'En Audio puedes ver si la siguiente canción ya está programada.'
+                  : 'El fundido depende del navegador y de la conexión. Con 0 s la siguiente pista empieza al finalizar la actual.'
+                : 'Demo instrumental. La letra ilustra la sincronización y no incluye voz.'}
+            </p>
+          </>
+        )}
       </dialog>
     </div>
   )

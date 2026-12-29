@@ -63,6 +63,8 @@ assert len(get("tracks?offset=4")["items"]) == 3
 assert get("tracks?q=orbita")["items"][0]["artist"] == "Nilo Ámbar"
 track = get("tracks?q=donde")["items"][0]
 assert track["bits"]==24 and track["hz"]==44100
+assert (track["track_gain"],track["album_gain"],track["track_peak"],track["album_peak"]) == (-5.25,3.0,0.91,0.96)
+assert get("tracks?q=horas")["items"][0]["track_gain"] is None
 endpoint = "tracks/" + str(track["id"])
 if os.environ.get("CHECK_PERSISTENCE"):
     assert track["favorite"]
@@ -85,6 +87,7 @@ request("GET","tracks/999999/audio",404)
 cover = file.with_name("cover.png")
 if cover.exists():
     assert request("GET",endpoint+"/cover")[1]==cover.read_bytes()
+    assert request("GET",endpoint+"/portrait?fallback=true")[1]==cover.read_bytes()
 else:
     request("GET",endpoint+"/cover",204)
 # An album with guest credits, a repeated track number on another disc and a

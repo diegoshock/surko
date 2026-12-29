@@ -603,7 +603,7 @@ export function Catalog({
           }}
         />
       )}
-      {detail ? (
+      {detail && (
         <Discovery
           key={JSON.stringify(detail)}
           dest={detail}
@@ -615,8 +615,10 @@ export function Catalog({
           rows={renderRows}
           revision={info?.revision}
         />
-      ) : (
-        <>
+      )}
+      {/* The loaded artist grid survives profile navigation, including its decoded images. */}
+      {(!detail || view === 'artists') && (
+        <div hidden={!!detail}>
           <div className="heading">
             <div>
               <h1>
@@ -790,7 +792,7 @@ export function Catalog({
                   >
                     {songs.map((song) => (
                       <button
-                        key={song.remote!.id}
+                        key={song.remote!.id + ':' + info?.revision}
                         disabled={pending}
                         onClick={() => {
                           explore(
@@ -870,7 +872,7 @@ export function Catalog({
               )}
             </>
           )}
-        </>
+        </div>
       )}
     </section>
   )

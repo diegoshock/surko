@@ -1,12 +1,11 @@
 # Surko · Del reproductor al servidor musical
 
-Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
+Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
 
 ## Próximas versiones recomendadas
 
 | Prioridad | Propuesta | Criterio para publicarla |
 | --- | --- | --- |
-| 1.3 | ReplayGain y escucha continua | Aplicar ganancia por álbum o pista cuando haya etiquetas válidas y comparar niveles con la función desactivada. Medir las pausas entre temas de un directo antes de anunciar reproducción sin cortes. |
 | 1.4 | Calidad por conexión | Conservar el original en la LAN y ofrecer un límite de datos fuera de casa. Mostrar la señal entregada y medir el uso de CPU del NAS. |
 
 ## Qué aporta cada referencia

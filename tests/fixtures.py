@@ -30,7 +30,9 @@ for i, (artist, album, title, ext) in enumerate(songs):
     if i < 6:
         args += ["-metadata", "genre=" + ["Rock", "Rock", "Pop", "Rock", "Folk", "Electrónica"][i]]
     if i == 0:
-        args += ['-metadata','date=2004', '-metadata','EXTRA=Indie']
+        args += ['-metadata','date=2004', '-metadata','EXTRA=Indie',
+                 '-metadata','REPLAYGAIN_TRACK_GAIN=-5.25 dB', '-metadata','REPLAYGAIN_ALBUM_GAIN=+3.0 dB',
+                 '-metadata','REPLAYGAIN_TRACK_PEAK=0.91', '-metadata','REPLAYGAIN_ALBUM_PEAK=0.96']
     if i == 3:
         args += ['-metadata','date=2010']
     if ext == 'm4a':

@@ -39,6 +39,11 @@ pub struct Track {
     album_artist: String,
     number: u32,
     disc: u32,
+    track_gain: Option<f64>,
+    album_gain: Option<f64>,
+    track_peak: Option<f64>,
+    album_peak: Option<f64>,
+    channels: Option<u32>,
     length: f64,
     format: String,
     hz: Option<u32>,
@@ -49,7 +54,7 @@ pub struct Track {
     year: Option<u32>,
 }
 impl Track {
-    pub(crate) const COLUMNS: &str = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year,coalesce(disc,1)";
+    pub(crate) const COLUMNS: &str = "id,title,artist,album,album_artist,number,duration,format,hz,bits,bitrate,f.track_id IS NOT NULL,genre,year,coalesce(disc,1),track_gain,album_gain,track_peak,album_peak,channels";
     pub(crate) fn read(r: &rusqlite::Row) -> rusqlite::Result<Self> {
         Ok(Track {
             id: r.get(0)?,
@@ -67,6 +72,11 @@ impl Track {
             genre: r.get(12)?,
             year: r.get(13)?,
             disc: r.get(14)?,
+            track_gain: r.get(15)?,
+            album_gain: r.get(16)?,
+            track_peak: r.get(17)?,
+            album_peak: r.get(18)?,
+            channels: r.get(19)?,
         })
     }
 }
@@ -202,6 +212,22 @@ impl Library {
             let tx = db.transaction()?;
             tx.execute_batch(
                 "UPDATE tracks SET channels=NULL WHERE format='FLAC'; PRAGMA user_version=1;",
+            )?;
+            tx.commit()?;
+        }
+        // NULL channels schedules the existing metadata pass, preserving IDs and user data.
+        if !db
+            .prepare("SELECT * FROM tracks LIMIT 0")?
+            .column_names()
+            .contains(&"track_gain")
+        {
+            let tx = db.transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE tracks ADD COLUMN track_gain REAL;
+                ALTER TABLE tracks ADD COLUMN album_gain REAL;
+                ALTER TABLE tracks ADD COLUMN track_peak REAL;
+                ALTER TABLE tracks ADD COLUMN album_peak REAL;
+                UPDATE tracks SET channels=NULL;",
             )?;
             tx.commit()?;
         }
@@ -401,20 +427,26 @@ impl Library {
             }
             (!genres.is_empty()).then(|| genres.join("; "))
         });
+        let gain = |key| tag.and_then(|t| t.get_string(&key)).and_then(parse_gain);
+        let peak = |key| tag.and_then(|t| t.get_string(&key)).and_then(parse_peak);
         db.prepare_cached("
-            INSERT INTO tracks (path,size,modified,title,artist,album,album_artist,disc,number,duration,format,hz,bits,bitrate,search,embedded,channels,genre,year)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            INSERT INTO tracks (path,size,modified,title,artist,album,album_artist,disc,number,duration,format,hz,bits,bitrate,search,embedded,channels,genre,year,track_gain,album_gain,track_peak,album_peak)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(path) DO UPDATE SET
               size=excluded.size, modified=excluded.modified, title=excluded.title, artist=excluded.artist,
               album=excluded.album, album_artist=excluded.album_artist, disc=excluded.disc, number=excluded.number,
               duration=excluded.duration, format=excluded.format, hz=excluded.hz, bits=excluded.bits,
               bitrate=excluded.bitrate, search=excluded.search, embedded=excluded.embedded,
-              channels=excluded.channels, genre=excluded.genre, year=excluded.year, available=1")?
+              channels=excluded.channels, genre=excluded.genre, year=excluded.year, available=1,
+              track_gain=excluded.track_gain,album_gain=excluded.album_gain,
+              track_peak=excluded.track_peak,album_peak=excluded.album_peak")?
           .execute(params![name,size,stamp,title.as_ref(),artist.as_ref(),album.as_ref(),album_artist,
              tag.and_then(|t|t.disk()).unwrap_or(1),tag.and_then(|t|t.track()).unwrap_or(0),
              seconds,extension(path).to_uppercase(),properties.sample_rate(),properties.bit_depth(),
              properties.audio_bitrate().or(properties.overall_bitrate()),search,embedded,
-             properties.channels().unwrap_or(0), genre, tag.and_then(|t|t.year())])?;
+             properties.channels().unwrap_or(0), genre, tag.and_then(|t|t.year()),
+             gain(ItemKey::ReplayGainTrackGain),gain(ItemKey::ReplayGainAlbumGain),
+             peak(ItemKey::ReplayGainTrackPeak),peak(ItemKey::ReplayGainAlbumPeak)])?;
         Ok(true)
     }
 
@@ -660,7 +692,32 @@ fn picture(audio: &TaggedFile) -> Option<&[u8]> {
         })
         .map(|p| p.data())
 }
-fn image_type(data: &[u8]) -> Option<&'static str> {
+fn parse_gain(raw: &str) -> Option<f64> {
+    let lower = raw.trim().to_ascii_lowercase();
+    lower
+        .strip_suffix("db")
+        .unwrap_or(&lower)
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| (-60.0..=30.0).contains(v))
+}
+fn parse_peak(raw: &str) -> Option<f64> {
+    raw.trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|v| *v > 0.0 && *v <= 16.0)
+}
+#[test]
+fn replay_gain_tags() {
+    assert_eq!(parse_gain(" -7.25 dB "), Some(-7.25));
+    assert_eq!(parse_gain("+2DB"), Some(2.0));
+    assert_eq!(parse_gain("NaN"), None);
+    assert_eq!(parse_gain("90"), None);
+    assert_eq!(parse_peak("0.97"), Some(0.97));
+    assert_eq!(parse_peak("0"), None);
+}
+pub(crate) fn image_type(data: &[u8]) -> Option<&'static str> {
     if data.len() > 8 * 1024 * 1024 {
         return None;
     }

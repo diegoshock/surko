@@ -1,4 +1,7 @@
 import type { Track, Metadata } from './music'
+import { Continuous } from './continuous'
+import { Processing, readTuning, gainDb, type Tuning } from './sound'
+import { preference, remember } from './lyrics'
 import { Player } from './player'
 
 export const hosted = /^https?:$/.test(location.protocol)
@@ -54,6 +57,209 @@ export class StreamPlayer extends Player {
     readonly owner: number,
   ) {
     super(redraw)
+    this.tuning = readTuning(preference(this.storage))
+    this.fade = this.tuning.continuous ? 0 : this.tuning.fade
+    this.artistInfo = preference(this.storage + '.artists') === 'true'
+  }
+  private get storage() {
+    return 'surko.' + this.owner + '.audio'
+  }
+  tuning: Tuning
+  artistInfo: boolean
+  private graph?: Processing
+  private connected = new Map<HTMLAudioElement, MediaElementAudioSourceNode>()
+  private sequencePlayer?: Continuous
+  private playedSeconds = 0
+  private recorded = false
+  private continuousStamp = 0
+  private fallback = false
+  get buffered() {
+    return !!this.sequencePlayer?.started
+  }
+  get output() {
+    if (
+      !this.ctx ||
+      (!this.sequencePlayer?.started &&
+        (!this.current || !this.connected.has(this.current)))
+    )
+      return 'Reproductor nativo · Frecuencia no expuesta'
+    return (
+      (this.ctx.sampleRate / 1000).toLocaleString('es-ES') +
+      ' kHz · Web Audio' +
+      (this.ctx.state === 'running' ? '' : ' · Suspendido')
+    )
+  }
+  get playbackMode() {
+    if (!this.tuning.continuous)
+      return this.fade ? 'Fundido de ' + this.fade + ' s' : 'Sin fundido'
+    if (this.fallback) return 'Transferencia directa · Sin precarga'
+    if (this.stopAfter) return 'Detener al terminar'
+    return this.sequencePlayer?.scheduled
+      ? 'Continua · Siguiente pista preparada'
+      : 'Continua · Sin enlace programado'
+  }
+  get gainLabel() {
+    const mode = this.tuning.gain
+    if (mode === 'off') return 'Desactivado'
+    const db = gainDb(this.track, mode)
+    if (db == null) return 'Sin etiqueta · Sin ajuste'
+    if (
+      !this.graph ||
+      (!this.sequencePlayer?.started &&
+        (!this.current || !this.connected.has(this.current)))
+    )
+      return 'Sin aplicar'
+    const by =
+      mode === 'album' && this.track.remote?.album_gain != null
+        ? 'Álbum'
+        : 'Pista'
+    return (
+      by +
+      ' · ' +
+      db.toLocaleString('es-ES', { maximumFractionDigits: 2 }) +
+      ' dB'
+    )
+  }
+  artists(value: boolean) {
+    this.artistInfo = value
+    remember(this.storage + '.artists', String(value))
+    this.redraw()
+  }
+  tune(change: Partial<Tuning>) {
+    const before = this.tuning
+    this.tuning = { ...before, ...change }
+    remember(this.storage, JSON.stringify(this.tuning))
+    this.fade = this.tuning.continuous ? 0 : this.tuning.fade
+    if (this.playing) this.ensureGraph()
+    this.graph?.update(this.tuning)
+    if (before.continuous !== this.tuning.continuous) {
+      const resume = this.playing
+      this.pause(false)
+      this.release(this.current)
+      this.current = undefined
+      this.sequencePlayer?.clear()
+      this.sequencePlayer = undefined
+      this.fallback = false
+      if (resume) void this.play(true)
+    } else if (before.fade !== this.tuning.fade) this.restart()
+    this.redraw()
+  }
+  private link(audio: HTMLAudioElement, track: Track) {
+    if (
+      !this.graph ||
+      this.connected.has(audio) ||
+      (this.tuning.gain === 'off' && !this.tuning.bands.some(Boolean))
+    )
+      return
+    const source = this.graph.ctx.createMediaElementSource(audio)
+    this.graph.connect(source, track)
+    this.connected.set(audio, source)
+  }
+  private ensureGraph() {
+    if (
+      !this.graph &&
+      !this.tuning.continuous &&
+      this.tuning.gain === 'off' &&
+      !this.tuning.bands.some(Boolean)
+    )
+      return
+    try {
+      if (!this.graph) {
+        this.ctx = new AudioContext()
+        this.graph = new Processing(this.ctx, this.tuning)
+      }
+      if (this.ctx?.state === 'suspended')
+        void this.ctx.resume().catch(() => {
+          this.message = 'Pulsa reproducir para activar Web Audio.'
+          this.redraw()
+        })
+      if (this.current) this.link(this.current, this.track)
+      if (this.incoming) this.link(this.incoming, this.tracks[this.following])
+    } catch {
+      this.message = 'Web Audio no está disponible en este navegador.'
+    }
+  }
+  private reportPlay(id: number) {
+    void api('tracks/' + id + '/played', { method: 'POST', keepalive: true })
+      .then(() => window.dispatchEvent(new Event('surko-activity')))
+      .catch(() => {
+        if (this.track.remote?.id === id) {
+          this.message = 'No se pudo registrar esta escucha.'
+          this.redraw()
+        }
+      })
+  }
+  private tickContinuous(save = true) {
+    if (!this.sequencePlayer?.started) return
+    const time = this.sequencePlayer.time!
+    this.playedSeconds += Math.max(0, time - this.continuousStamp)
+    this.continuousStamp = time
+    if (
+      !this.recorded &&
+      this.playedSeconds >= Math.min(30, this.track.length / 2)
+    ) {
+      this.recorded = true
+      this.reportPlay(this.track.remote!.id)
+    }
+    if (save && performance.now() - this.savedAt >= 10000)
+      void this.checkpoint()
+    if (this.since !== undefined && performance.now() - this.since >= 15000)
+      this.flushTime()
+  }
+  private prepare() {
+    if (this.sequencePlayer?.started)
+      this.sequencePlayer.prepare(
+        this.stopAfter ? undefined : this.tracks[this.following],
+      )
+  }
+  private advance = (song?: Track) => {
+    this.stopClock()
+    this.position = 0
+    this.playedSeconds = this.continuousStamp = 0
+    this.recorded = false
+    if (this.stopAfter) {
+      this.stopAfter = false
+      window.clearInterval(this.fadeTimer)
+    } else if (song && this.tracks[this.following] === song) {
+      this.index = this.following
+      this.startClock()
+      this.prepare()
+    } else {
+      // A slow or unsupported preload must not download the entire file again.
+      this.index = this.following
+      this.fallback = true
+      window.clearInterval(this.fadeTimer)
+      void this.play(true)
+      return
+    }
+    void this.checkpoint()
+    this.redraw()
+  }
+  private async continuous(automatic: boolean) {
+    if (!this.graph) return false
+    const player = (this.sequencePlayer ??= new Continuous(
+      this.graph,
+      this.advance,
+    ))
+    player.volume(this.volume)
+    const result = player.start(this.track, this.position, this.rate)
+    this.redraw()
+    const status = await result
+    if (
+      status === 'canceled' ||
+      this.disposed ||
+      this.sequencePlayer !== player
+    )
+      return true
+    if (status === 'fallback') return false
+    this.continuousStamp = this.position
+    this.startClock()
+    this.prepare()
+    window.clearInterval(this.fadeTimer)
+    this.fadeTimer = window.setInterval(() => this.tickContinuous(), 150)
+    void this.checkpoint(!automatic)
+    this.redraw()
+    return true
   }
 
   private async checkpoint(claim = false) {
@@ -147,13 +353,18 @@ export class StreamPlayer extends Player {
     return this.tracks[this.index] ?? idle
   }
   get playing() {
-    return !!this.current && !this.current.paused
+    return (
+      !!this.sequencePlayer?.playing || (!!this.current && !this.current.paused)
+    )
   }
   get time() {
-    return this.current?.currentTime ?? this.position
+    return (
+      this.sequencePlayer?.time ?? this.current?.currentTime ?? this.position
+    )
   }
   setVolume(value: number) {
     this.volume = value
+    this.sequencePlayer?.volume(value)
     if (this.current) this.current.volume = value
     this.mix()
     this.redraw()
@@ -168,6 +379,11 @@ export class StreamPlayer extends Player {
         null
     element.onended = element.onerror = element.onloadedmetadata = null
     element.ontimeupdate = null
+    const source = this.connected.get(element)
+    if (source) {
+      this.graph?.disconnect(source)
+      this.connected.delete(element)
+    }
     element.pause()
     element.removeAttribute('src')
     element.load()
@@ -220,6 +436,7 @@ export class StreamPlayer extends Player {
   }
   private makeAudio(track: Track) {
     const audio = new Audio()
+    this.link(audio, track)
     audio.src = '/api/tracks/' + track.remote!.id + '/audio'
     audio.volume = this.volume
     audio.playbackRate = this.rate
@@ -259,17 +476,7 @@ export class StreamPlayer extends Player {
           seconds += ranges.end(i) - ranges.start(i)
         if (seconds < Math.min(30, audio.duration / 2)) return
         recorded = true
-        api('tracks/' + id + '/played', {
-          method: 'POST',
-          keepalive: true,
-        })
-          .then(() => window.dispatchEvent(new Event('surko-activity')))
-          .catch(() => {
-            if (this.current === audio) {
-              this.message = 'No se pudo registrar esta escucha.'
-              this.redraw()
-            }
-          })
+        this.reportPlay(id)
       }
     }
     const onMetadata = () => {
@@ -312,13 +519,18 @@ export class StreamPlayer extends Player {
   }
   async play(automatic = false) {
     if (!this.tracks.length || this.playing) return
+    this.message = ''
+    if (this.position >= this.track.length) this.position = 0
+    this.ensureGraph()
+    if (this.tuning.continuous && !this.current && !this.fallback) {
+      if (await this.continuous(automatic)) return
+      this.fallback = true
+    }
     if (!this.current) this.attach(this.makeAudio(this.track))
     const audio = this.current!
     audio.playbackRate = this.rate
-    if (this.position >= this.track.length) this.position = 0
     if (Math.abs(audio.currentTime - this.position) > 0.05)
       audio.currentTime = this.position
-    this.message = ''
     try {
       const started = audio.play()
       void this.checkpoint(!automatic)
@@ -336,7 +548,9 @@ export class StreamPlayer extends Player {
   }
   pause(save = true) {
     window.clearInterval(this.fadeTimer)
+    this.tickContinuous(false)
     this.position = this.time
+    this.sequencePlayer?.stop()
     this.stopClock()
     this.current?.pause()
     this.cancelFade()
@@ -344,15 +558,21 @@ export class StreamPlayer extends Player {
     this.redraw()
   }
   restart(change?: () => void) {
+    const resume = !!this.sequencePlayer?.playing
+    if (resume) this.pause(false)
     this.cancelFade()
     change?.()
     if (this.current) this.current.playbackRate = this.rate
+    if (resume) void this.play(true)
     this.redraw()
   }
   seek(time: number) {
+    const resume = !!this.sequencePlayer?.playing
+    if (resume) this.pause(false)
     this.cancelFade()
     this.position = Math.min(this.track.length, Math.max(0, time))
     if (this.current) this.current.currentTime = this.position
+    if (resume) void this.play(true)
     window.clearTimeout(this.seekTimer)
     this.seekTimer = window.setTimeout(() => void this.checkpoint(), 250)
     this.redraw()
@@ -360,6 +580,8 @@ export class StreamPlayer extends Player {
   select(index: number, automatic = false) {
     if (!this.tracks.length) return
     this.pause(false)
+    this.playedSeconds = this.continuousStamp = 0
+    this.recorded = this.fallback = false
     this.release(this.current)
     this.current = undefined
     this.index = (index + this.tracks.length) % this.tracks.length
@@ -375,6 +597,8 @@ export class StreamPlayer extends Player {
     play: boolean,
   ) {
     this.pause(false)
+    this.playedSeconds = this.continuousStamp = 0
+    this.recorded = this.fallback = false
     this.release(this.current)
     this.current = undefined
     this.tracks = tracks
@@ -390,6 +614,8 @@ export class StreamPlayer extends Player {
   }
   source = ''
   queue(tracks: Track[], index: number, source = '') {
+    if (!tracks.length) return
+    this.pause(false)
     this.source = source
     this.tracks = tracks
     this.select(index)
@@ -404,6 +630,7 @@ export class StreamPlayer extends Player {
     this.tracks = tracks
     this.index = index
     if (following !== tracks[this.following]) this.cancelFade()
+    this.prepare()
     void this.checkpoint(true)
     this.redraw()
   }
@@ -463,5 +690,7 @@ export class StreamPlayer extends Player {
     window.clearTimeout(this.timer)
     this.pause(false)
     this.release(this.current)
+    this.sequencePlayer?.clear()
+    void this.ctx?.close()
   }
 }

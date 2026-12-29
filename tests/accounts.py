@@ -180,6 +180,8 @@ admin.request("tracks/999999999/played", {}, 404)
 # Cumulative minutes and rankings are scoped to the authenticated account.
 anonymous.request("activity",status=401)
 anonymous.request("activity",{"milliseconds":60000},401)
+anonymous.request("artist/info",dict(id=track,name="Vera Norte"),401)
+admin.request("artist/info",dict(id=track,name="Wrong artist"),404)
 anonymous.request("artist?name=Vera+Norte",status=401)
 anonymous.request("artist/radio?name=Vera+Norte",status=401)
 anonymous.request(f"tracks/{track}/portrait",status=401)

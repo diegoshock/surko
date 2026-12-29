@@ -6,6 +6,7 @@ use axum::{
     http::StatusCode,
 };
 use reqwest::{Client, redirect::Policy};
+use rusqlite::OptionalExtension;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -236,4 +237,176 @@ fn lyrics_plus(song: &Recording, response: &Value) -> Option<String> {
         return None;
     }
     Some(lrc)
+}
+
+// An explicit web preference requests just the artist whose profile is open.
+// Keep both requests on known hosts and never forward session credentials.
+#[derive(Deserialize)]
+pub struct ArtistRequest {
+    name: String,
+    id: i64,
+}
+
+async fn small_body(req: reqwest::RequestBuilder, limit: usize) -> HttpResult<Option<Vec<u8>>> {
+    let mut response = req.send().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    if response.status() == StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(StatusCode::BAD_GATEWAY);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?
+    {
+        if bytes.len() + chunk.len() > limit {
+            return Err(StatusCode::BAD_GATEWAY);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(Some(bytes))
+}
+
+fn musician(data: &Value, name: &str) -> bool {
+    let Some(title) = data["title"].as_str() else {
+        return false;
+    };
+    if data["type"] != "standard" || normalize(title) != normalize(name) {
+        return false;
+    }
+    let description = normalize(&format!(
+        "{} {}",
+        data["description"].as_str().unwrap_or(""),
+        data["extract"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(280)
+            .collect::<String>()
+    ));
+    [
+        "music",
+        "cantant",
+        "banda",
+        "vocalist",
+        "raper",
+        "compositor",
+        "guitarrista",
+        "pianista",
+        "disc jockey",
+        "singer",
+        "rapper",
+        "band ",
+        "songwriter",
+        "composer",
+        "group ",
+        " dj ",
+    ]
+    .iter()
+    .any(|word| description.contains(word))
+}
+
+async fn wiki_photo(client: &Client, source: &str) -> Option<(String, String)> {
+    use base64::Engine;
+    let url = url::Url::parse(source).ok()?;
+    if url.scheme() != "https"
+        || !matches!(
+            url.host_str(),
+            Some("upload.wikimedia.org" | "thumb.wikimedia.org")
+        )
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !url.path().starts_with("/wikipedia/commons/thumb/")
+    {
+        return None;
+    }
+    let file = url.path_segments()?.rev().nth(1)?;
+    let credit = format!("https://commons.wikimedia.org/wiki/File:{file}");
+    let bytes = small_body(client.get(url), 768 * 1024).await.ok()??;
+    let kind = crate::library::image_type(&bytes)?;
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Some((format!("data:{kind};base64,{encoded}"), credit))
+}
+
+pub async fn artist_info(
+    State(app): State<App>,
+    axum::Json(input): axum::Json<ArtistRequest>,
+) -> HttpResult<axum::Json<Value>> {
+    let ArtistRequest { name, id } = input;
+    if name.is_empty()
+        || name.len() > 300
+        || name == "Artista desconocido"
+        || name.contains([';', '|'])
+    {
+        return Ok(axum::Json(Value::Null));
+    }
+    let lib = app.library.clone();
+    let who = name.clone();
+    let local = blocking(move || {
+        let db = lib.connect()?;
+        let main: bool = db
+            .query_row(
+                "SELECT album_artist=?1 FROM tracks WHERE id=?2 AND available=1
+            AND (artist=?1 OR album_artist=?1)",
+                rusqlite::params![who, id],
+                |r| r.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| anyhow::anyhow!("Artista no disponible"))?;
+        Ok(main && lib.portrait(id)?.is_some())
+    })
+    .await?;
+    let _permit = app
+        .resolver
+        .limit
+        .try_acquire()
+        .map_err(|_| StatusCode::TOO_MANY_REQUESTS)?;
+    let client = &app.resolver.client;
+    for language in ["es", "en"] {
+        let mut url = url::Url::parse(&format!(
+            "https://{language}.wikipedia.org/api/rest_v1/page/summary/"
+        ))
+        .unwrap();
+        url.path_segments_mut()
+            .unwrap()
+            .pop_if_empty()
+            .push(&name.replace(' ', "_"));
+        let Some(body) = small_body(client.get(url), 256 * 1024).await? else {
+            continue;
+        };
+        let data: Value = serde_json::from_slice(&body).map_err(|_| StatusCode::BAD_GATEWAY)?;
+        if !musician(&data, &name) {
+            continue;
+        }
+        let Some(text) = data["extract"].as_str().filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let Some(page) = data["pageid"].as_u64() else {
+            continue;
+        };
+        let mut result = serde_json::json!({"text":text,
+            "link":format!("https://{language}.wikipedia.org/?curid={page}"),"language":language});
+        if !local
+            && let Some(source) = data["thumbnail"]["source"].as_str()
+            && let Some((image, credit)) = wiki_photo(client, source).await
+        {
+            result["image"] = image.into();
+            result["credit"] = credit.into();
+        }
+        return Ok(axum::Json(result));
+    }
+    Ok(axum::Json(Value::Null))
+}
+#[test]
+fn reject_unrelated_articles() {
+    let mut data = serde_json::json!({"type":"standard","title":"Sol","description":"Estrella"});
+    assert!(!musician(&data, "Sol"));
+    data["description"] = "Grupo musical chileno".into();
+    assert!(musician(&data, "Sol"));
+    assert!(!musician(&data, "Otro"));
+    data["type"] = "disambiguation".into();
+    assert!(!musician(&data, "Sol"));
 }
