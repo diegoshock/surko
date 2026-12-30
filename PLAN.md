@@ -1,12 +1,15 @@
 # Surko · Del reproductor al servidor musical
 
-Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). La 1.4 añade [desplazamiento automático, reproducción de todo el catálogo y calidad por conexión](README.md#biblioteca-y-calidad-por-conexión). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
+Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). La 1.4 añade [desplazamiento automático, reproducción de todo el catálogo y calidad por conexión](README.md#biblioteca-y-calidad-por-conexión). La 1.5 incorpora [filtros, gestión de listas, cola con búsqueda, preparación de MP3 y métricas del servidor](README.md#biblioteca-cola-y-rendimiento). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
 
 ## Próximas versiones recomendadas
 
 | Prioridad | Propuesta | Criterio para publicarla |
 | --- | --- | --- |
-| 1.5 | Rendimiento en bibliotecas grandes | Medir CPU y memoria en Unraid real, reducir la espera al cambiar de pista con MP3 y mantener el desplazamiento fluido en catálogos de más de 10 000 canciones. |
+| 1.6 | Carátulas y rendimiento en el NAS | Medir CPU y memoria en Unraid real con el panel de la 1.5. Probar miniaturas para evitar transferir portadas completas en cada fila y verificar su renovación después del escaneo. |
+| 1.7 | Letras en tu colección | Leer letras incrustadas cuando falte el archivo local y mostrar su origen. Comprobar el desfase al cambiar de pista y la compatibilidad con ReChord. |
+
+La prueba de desplazamiento de la 1.5 recorrió 12 007 entradas en Chromium, incluidas 12 000 referencias adicionales al mismo FLAC de prueba. Falta contrastar el rendimiento con archivos, portadas y discos distintos en Unraid.
 
 ## Qué aporta cada referencia
 

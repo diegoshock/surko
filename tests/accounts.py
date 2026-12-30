@@ -83,6 +83,9 @@ second.request("login", other, 204)
 second.request("users", status=403)
 second.request("users", credentials, 403)
 second.request("scan", {}, 403)
+second.request("metrics", status=403)
+assert "issues" not in second.request("status")
+assert [issue["path"] for issue in admin.request("status")["issues"]] == ["invalid.mp3"]
 admin.request("users/1", {"enabled": False}, 403, "PATCH")
 track = admin.request("tracks?q=donde")["items"][0]["id"]
 other_track = second.request("tracks?q=gravedad")["items"][0]["id"]
@@ -155,6 +158,16 @@ admin.request("playlists", dict(name=mix, ids=ids), 201)
 admin.request("playlists", dict(name=mix.upper(), ids=[track]), 409)
 assert not second.request("tracks?playlist=" + mix)["items"]
 second.request("playlists", dict(name=mix, ids=[other_track]), 201)
+rename = dict(action="rename", name=mix, to="renamed-" + mix)
+admin.request("playlists",dict(rename, to=" "),400,"PATCH")
+admin.request("playlists",dict(rename, to=playlist),409,"PATCH")
+admin.request("playlists",rename,204,"PATCH")
+assert [t["id"] for t in admin.request("tracks?playlist="+rename["to"])["items"]] == ids
+delete = dict(action="delete", name=rename["to"])
+second.request("playlists",delete,404,"PATCH")
+admin.request("playlists",delete,204,"PATCH")
+assert not admin.request("tracks?playlist="+rename["to"])["items"]
+admin.request("playlists",dict(name=mix, ids=ids),201)
 for client, songs in [(admin, ids), (second, [other_track])]:
     assert [t["id"] for t in client.request("tracks?playlist=" + mix)["items"]] == songs
     for song in songs:

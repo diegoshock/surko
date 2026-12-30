@@ -50,9 +50,10 @@ def scan(trigger=True):
         time.sleep(.05)
     raise AssertionError("Scan timeout")
 
-for path in ["tracks","tracks/1/audio","tracks/1/audio?kbps=96","tracks/1/cover","tracks/1/lyrics","status"]:
+for path in ["tracks","tracks/1/audio","tracks/1/audio?kbps=96","tracks/1/cover","tracks/1/lyrics","status","metrics","facets"]:
     request("GET",path,401)
 request("POST","scan",401)
+request("POST","tracks/1/prepare?kbps=96",401)
 request("POST","login",401,{"username":"admin","password":"wrong"})
 login()
 scan(False)
@@ -70,6 +71,29 @@ if os.environ.get("CHECK_PERSISTENCE"):
     assert track["favorite"]
 request("PUT",endpoint+"/favorite",204,True)
 assert get("tracks?favorites=true&q=donde")["total"] == 1
+facets = get("facets")
+assert "FLAC" in facets["formats"] and facets["years"] == [2010, 2004]
+assert get("tracks?genre=rock&format=FLAC")["total"] == 2
+assert get("tracks?genre=electronica")["total"] == 1
+assert get("tracks?genre=")["total"] == 1
+assert get("tracks?year=0")["total"] == 5
+for mode in ["ordered", "shuffle"]:
+    filtered = get("tracks?genre=indie&format=FLAC&year=2004&favorites=true&playback=" + mode)
+    assert [s["id"] for s in filtered["items"]] == [track["id"]]
+for order in ["title","album","artist","year","added","longest","shortest"]:
+    sorted_tracks = get("tracks?sort=" + order)["items"]
+    assert get("tracks?playback=ordered&sort=" + order)["items"] == sorted_tracks
+    assert get("tracks?sort=" + order + "&offset=3")["items"] == sorted_tracks[3:]
+assert get("tracks?sort=year")["items"][0]["title"] == "Mar de fondo"
+request("GET","tracks?sort=invalid",400)
+request("POST",endpoint+"/prepare",400)
+request("POST",endpoint+"/prepare?kbps=999",400)
+request("POST",endpoint+"/prepare?kbps=96",204)
+stats = get("metrics")
+assert stats["entries"] >= 1 and stats["bytes"] > 0 and not stats["busy"]
+assert request("GET", endpoint+"/audio?kbps=96")[1].startswith(b"ID3")
+hit = get("metrics")
+assert hit["hits"] > stats["hits"] and hit["conversions"] == stats["conversions"]
 assert b"tarde" in request("GET",endpoint+"/lyrics")[1]
 file = music / "Vera Norte/A contraluz/01.flac"
 original = file.read_bytes()

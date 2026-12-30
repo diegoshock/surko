@@ -10,13 +10,25 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.4.1
+## Surko Web 1.5.0
+
+### Biblioteca, cola y rendimiento
+
+- **Biblioteca → Canciones → Filtros** combina género, formato y año con búsqueda y favoritos. Reconoce varias etiquetas de género en una pista. Para revisar tus FLAC sin etiquetar, elige **FLAC** y **Sin género**. Ordena por título, artista, álbum, fecha de incorporación, año o duración. **Restablecer** quita estos filtros y recupera el orden original.
+- **Ahora suena → Cola** permite buscar sin alterar el orden, saltar a la pista actual y mezclar las siguientes. La mezcla conserva la canción en curso y todas las anteriores. Las flechas de edición mueven pistas en la cola completa. Guardar como lista conserva toda la cola aunque estés buscando.
+- **Biblioteca → Listas → una lista propia → Editar lista** permite cambiar el nombre o confirmar la eliminación. Conserva los archivos, la cola actual y las listas de otras cuentas. Las listas inteligentes son automáticas.
+- **Ajustes de reproducción → Calidad → Preparar el siguiente MP3** adelanta la conversión en el servidor antes del cambio de pista. Se activa por defecto al elegir MP3. Puedes desactivarla si prefieres ahorrar CPU. Solo intenta preparar una pista si el conversor está libre. La preparación devuelve una respuesta sin audio. La pista empieza a transferirse al reproducirla o al comenzar el fundido.
+- **Biblioteca → Ver detalles** muestra al administrador las primeras diez rutas omitidas y qué revisar. Las demás cuentas solo reciben los totales. El informe se renueva con cada escaneo.
+- **Perfil → Rendimiento** muestra al administrador la versión, memoria residente de Surko, tiempos de CPU, uso de FFmpeg y caché de MP3. El panel consulta los datos cada cinco segundos mientras está abierto. Los tiempos se acumulan desde el arranque. La CPU de los procesos hijos se incluye cuando terminan. Para consultar el total del contenedor en tiempo real, usa `docker stats surko`.
+- **Atajos de teclado** fuera de formularios y diálogos. **K** reproduce o pausa, **J / L** saltan diez segundos, **P / N** cambian de pista y **M** silencia o restaura el sonido. El volumen se recuerda por cuenta y navegador. Los controles multimedia del sistema muestran el progreso y permiten saltos de tiempo cuando el navegador lo admite.
+
+[Ver filtros en escritorio](docs/filtros.png) · [Filtros en móvil](docs/filtros-movil.png) · [Cola](docs/cola-nueva.png) · [Rendimiento](docs/rendimiento.png)
 
 En **Ahora suena**, la [barra inferior del escritorio](docs/barra-artista.png) muestra la carátula y el artista. Pulsa ahí para abrir su ficha. El formato y la calidad se consultan en el distintivo bajo el título. En las demás vistas, el minirreproductor mantiene el título, el artista y la carátula.
 
 ### Biblioteca y calidad por conexión
 
-En **Biblioteca → Canciones** desplázate hacia abajo. La web carga bloques de 60 pistas antes de llegar al final y mantiene las filas anteriores. El contador muestra cuántas has cargado. Si falla la red, pulsa **Reintentar**. También puedes usar **Cargar más** con el teclado.
+En **Biblioteca → Canciones** desplázate hacia abajo. La web carga bloques de 60 pistas antes de llegar al final y mantiene la posición al volver hacia arriba. Para bibliotecas y colas largas, solo conserva en pantalla las filas visibles y una zona de margen. Usa el buscador de Surko para buscar en todo el catálogo. El contador muestra cuántas has cargado. Si falla la red, pulsa **Reintentar**. También puedes usar **Cargar más** con el teclado.
 
 **Aleatorio** elige entre todas las coincidencias del servidor, incluso si solo has visto las primeras 60. Sin filtros participa toda la biblioteca. Con una búsqueda, favoritos o una lista, se respeta la selección. **Reproducir** conserva el orden. Cada cola web admite hasta 3000 canciones. Si hay más, Aleatorio toma una muestra nueva sin repetir pistas de todo el conjunto. Las listas guardadas mantienen el límite de 300.
 
@@ -216,7 +228,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.4.1 .
+docker build -t surko:1.5.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -252,12 +264,13 @@ node tests/artwork.cjs
 node tests/smoke.cjs
 node tests/sound.cjs
 node tests/continuous.cjs
+node tests/features.cjs
 ```
 
-Para comprobar el desplazamiento en una biblioteca de 829 canciones, crea enlaces adicionales en el entorno de pruebas. Vuelve a escanear en Biblioteca, espera a que termine y ejecuta la prueba. Usa una carpeta de prueba independiente de tu música.
+Para comprobar el desplazamiento en una biblioteca de 12 007 canciones, crea enlaces adicionales en el entorno de pruebas. Vuelve a escanear en Biblioteca, espera a que termine y ejecuta la prueba. Usa una carpeta de prueba independiente de tu música.
 
 ```bash
-for i in {1..822}; do ln "$SURKO_FIXTURE/music/Vera Norte/A contraluz/01.flac" "$SURKO_FIXTURE/music/Vera Norte/A contraluz/test$i.flac"; done
+for i in {1..12000}; do ln "$SURKO_FIXTURE/music/Vera Norte/A contraluz/01.flac" "$SURKO_FIXTURE/music/Vera Norte/A contraluz/test$i.flac"; done
 # Tras el escaneo
 node tests/catalog.cjs
 ```

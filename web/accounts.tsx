@@ -9,6 +9,7 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  Activity,
   Check,
   ChevronRight,
   Copy,
@@ -21,6 +22,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { PerformancePanel } from './performance'
 import { Maintenance, type LibraryScan } from './scan'
 import { Mark } from './art'
 import { Devices } from './devices'
@@ -674,7 +676,7 @@ export function Profile({
 }) {
   const ctx = useAccount()
   const [section, open] = useState<
-    'profile' | 'users' | 'devices' | 'security' | 'maintenance'
+    'profile' | 'users' | 'devices' | 'security' | 'maintenance' | 'metrics'
   >('profile')
   const [error, notify] = useState('')
   const back = () => open('profile')
@@ -720,10 +722,14 @@ export function Profile({
                   ? 'Usuarios'
                   : section === 'maintenance'
                     ? 'Archivos faltantes'
-                    : 'Seguridad'}
+                    : section === 'metrics'
+                      ? 'Rendimiento'
+                      : 'Seguridad'}
             </h2>
           </div>
-          {section === 'maintenance' && user.admin ? (
+          {section === 'metrics' && user.admin ? (
+            <PerformancePanel />
+          ) : section === 'maintenance' && user.admin ? (
             <Maintenance scan={scan} />
           ) : section === 'users' ? (
             <UsersPanel />
@@ -764,6 +770,16 @@ export function Profile({
                   <span>
                     <b>Quitar archivos faltantes</b>
                     <small>Reescanear la biblioteca del NAS</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              )}
+              {user.admin && (
+                <button className="device-link" onClick={() => open('metrics')}>
+                  <Activity />
+                  <span>
+                    <b>Rendimiento</b>
+                    <small>CPU, memoria y caché de audio</small>
                   </span>
                   <ChevronRight />
                 </button>

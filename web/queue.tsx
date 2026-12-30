@@ -1,6 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import {
   ArrowDown,
+  Search,
+  Shuffle,
+  LocateFixed,
   ArrowUp,
   AudioLines,
   Check,
@@ -17,6 +20,7 @@ import { albumPage, artistPage, type Explore } from './discovery'
 import { Artwork } from './art'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 import type { Track } from './music'
+import { TrackWindow } from './track-window'
 import { saveList } from './mixes'
 
 type Actions = { p: StreamPlayer; track: Track; openQueue: () => void }
@@ -254,15 +258,17 @@ export const Queue = memo(function Queue({
   const [editing, edit] = useState(false)
   const [saving, save] = useState(false)
   const [notice, notify] = useState('')
-  const list = useRef<HTMLDivElement>(null)
+  const [query, search] = useState('')
+  const [jump, go] = useState(0)
+  const fold = (s: string) =>
+    s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
+  const term = fold(query.trim())
+  const positions = tracks.flatMap((t, i) =>
+    !term || fold(t.title + ' ' + t.artist + ' ' + t.album).includes(term)
+      ? [i]
+      : [],
+  )
   const minutes = Math.round(tracks.reduce((n, t) => n + t.length, 0) / 60)
-  const current = p.track.remote!.id
-  useEffect(() => {
-    if (!editing)
-      list.current
-        ?.querySelector('[aria-current]')
-        ?.scrollIntoView({ block: 'nearest' })
-  }, [current, editing])
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => notify(''), 3500)
@@ -280,7 +286,10 @@ export const Queue = memo(function Queue({
         <button
           className="filter"
           aria-pressed={editing}
-          onClick={() => edit(!editing)}
+          onClick={() => {
+            search('')
+            edit(!editing)
+          }}
         >
           {editing ? (
             <>
@@ -307,54 +316,104 @@ export const Queue = memo(function Queue({
         </button>
       </div>
       {notice && <p role="status">{notice}</p>}
-      <div className="songs" ref={list}>
-        {tracks.map((t, i) => (
-          <div className="queue-row" key={t.remote!.id}>
-            <button
-              className={i === index ? 'chosen' : ''}
-              aria-current={i === index ? 'true' : undefined}
-              onClick={() => p.select(i)}
-            >
-              <Artwork small t={t} />
-              <div>
-                <strong>{t.title}</strong>
-                <p>{t.artist}</p>
+      <div className="queue-nav">
+        {!editing ? (
+          <label>
+            <Search />
+            <input
+              type="search"
+              aria-label="Buscar en la cola"
+              placeholder="Buscar en la cola"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+            {term && <small>{positions.length}</small>}
+          </label>
+        ) : (
+          <small>Ajusta el orden de la cola</small>
+        )}
+        <button
+          className="tool"
+          aria-label="Ir a la canción actual"
+          title="Ir a la canción actual"
+          onClick={() => {
+            search('')
+            go(jump + 1)
+          }}
+        >
+          <LocateFixed />
+        </button>
+        <button
+          className="tool"
+          aria-label="Mezclar las siguientes"
+          title="Mezclar las siguientes"
+          disabled={tracks.length - index < 3}
+          onClick={() => {
+            p.shuffleUpcoming()
+            notify('Se mezclaron las siguientes canciones.')
+          }}
+        >
+          <Shuffle />
+        </button>
+      </div>
+      {!positions.length && <p role="status">Sin coincidencias en la cola.</p>}
+      <div className="songs">
+        <TrackWindow
+          count={positions.length}
+          current={term ? 0 : positions.indexOf(index)}
+          jump={jump}
+          row={(slot) => {
+            const i = positions[slot]
+            const t = tracks[i]
+            return (
+              <div className="queue-row" key={t.remote!.id}>
+                <button
+                  className={i === index ? 'chosen' : ''}
+                  aria-current={i === index ? 'true' : undefined}
+                  onClick={() => p.select(i)}
+                >
+                  <Artwork small t={t} />
+                  <div>
+                    <strong>{t.title}</strong>
+                    <p>{t.artist}</p>
+                  </div>
+                  {i === index && <AudioLines />}
+                  {!editing && (
+                    <small>
+                      {Math.floor(t.length / 60)}:
+                      {String(Math.floor(t.length % 60)).padStart(2, '0')}
+                    </small>
+                  )}
+                </button>
+                {editing && (
+                  <div className="queue-tools">
+                    <button
+                      aria-label={'Subir ' + t.title}
+                      disabled={i === 0}
+                      onClick={() => p.move(i, -1)}
+                    >
+                      <ArrowUp />
+                    </button>
+                    <button
+                      aria-label={'Bajar ' + t.title}
+                      disabled={i === tracks.length - 1}
+                      onClick={() => p.move(i, 1)}
+                    >
+                      <ArrowDown />
+                    </button>
+                    <button
+                      aria-label={'Quitar ' + t.title + ' de la cola'}
+                      disabled={i === index}
+                      onClick={() => p.remove(i)}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                )}
               </div>
-              {i === index && <AudioLines />}
-              {!editing && (
-                <small>
-                  {Math.floor(t.length / 60)}:
-                  {String(Math.floor(t.length % 60)).padStart(2, '0')}
-                </small>
-              )}
-            </button>
-            {editing && (
-              <div className="queue-tools">
-                <button
-                  aria-label={'Subir ' + t.title}
-                  disabled={i === 0}
-                  onClick={() => p.move(i, -1)}
-                >
-                  <ArrowUp />
-                </button>
-                <button
-                  aria-label={'Bajar ' + t.title}
-                  disabled={i === tracks.length - 1}
-                  onClick={() => p.move(i, 1)}
-                >
-                  <ArrowDown />
-                </button>
-                <button
-                  aria-label={'Quitar ' + t.title + ' de la cola'}
-                  disabled={i === index}
-                  onClick={() => p.remove(i)}
-                >
-                  <X />
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
+            )
+          }}
+        />
       </div>
       {saving && (
         <SaveQueue

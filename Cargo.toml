@@ -1,6 +1,6 @@
 [package]
 name = "surko"
-version = "1.4.1"
+version = "1.5.0"
 edition = "2024"
 publish = false
 
@@ -24,7 +24,7 @@ uuid = { version = "1", features = ["v4"] }
 subtle = "2"
 walkdir = "2"
 http-range-header = "0.4"
-rustix = {version = "1",features=["fs"]}
+rustix = {version = "1",features=["fs","param"]}
 unicode-normalization = "0.1"
 
 [profile.release]

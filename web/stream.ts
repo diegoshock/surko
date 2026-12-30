@@ -58,6 +58,8 @@ export class StreamPlayer extends Player {
     readonly owner: number,
   ) {
     super(redraw)
+    const volume = Number(preference(this.storage + '.volume') ?? this.volume)
+    if (volume >= 0 && volume <= 1) this.volume = volume
     this.tuning = readTuning(preference(this.storage))
     this.outside = away(this.tuning)
     this.fade = this.seamless ? 0 : this.tuning.fade
@@ -379,6 +381,7 @@ export class StreamPlayer extends Player {
   }
   setVolume(value: number) {
     this.volume = value
+    remember(this.storage + '.volume', String(value))
     this.sequencePlayer?.volume(value)
     if (this.current) this.current.volume = value
     this.mix()
@@ -473,7 +476,38 @@ export class StreamPlayer extends Player {
     if (id) {
       // Media ranges exclude skipped sections, including seeks near the end.
       let recorded = false
+      // Request a server-side conversion only, with no speculative audio
+      // transfer. Never retry a busy encoder on each timeupdate.
+      let prepared = ''
       audio.ontimeupdate = () => {
+        if (
+          this.kbps &&
+          this.tuning.prefetch &&
+          this.current === audio &&
+          !audio.paused &&
+          !audio.seeking &&
+          !this.incoming &&
+          !this.stopAfter &&
+          !this.repeat &&
+          this.tracks.length > 1 &&
+          audio.currentTime >= 2 &&
+          audio.duration > audio.currentTime &&
+          (audio.duration - audio.currentTime) / this.rate <= this.fade + 16 &&
+          (!this.deadline ||
+            this.deadline - Date.now() >
+              (1000 * (audio.duration - audio.currentTime)) / this.rate)
+        ) {
+          const key =
+            'tracks/' +
+            this.tracks[this.following].remote!.id +
+            '/prepare?kbps=' +
+            this.kbps
+          if (prepared !== key) {
+            prepared = key
+            // A failed warm-up must never stop or replace normal playback.
+            void api(key, { method: 'POST' }).catch(() => {})
+          }
+        }
         if (this.since !== undefined && performance.now() - this.since >= 15000)
           this.flushTime()
         if (
@@ -678,6 +712,17 @@ export class StreamPlayer extends Player {
     )
     this.edit(tracks)
     return true
+  }
+
+  shuffleUpcoming() {
+    const tracks = this.tracks.slice()
+    const first = this.index + 1
+    if (first >= tracks.length - 1) return
+    for (let i = tracks.length - 1; i > first; i--) {
+      const j = first + Math.floor(Math.random() * (i - first + 1))
+      ;[tracks[i], tracks[j]] = [tracks[j], tracks[i]]
+    }
+    this.edit(tracks)
   }
 
   move(index: number, delta: -1 | 1) {

@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, useRef, useEffect } from 'react'
 import {
   AudioLines,
+  ListFilter,
   Ellipsis,
   ChevronLeft,
   ChevronRight,
@@ -15,7 +16,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { type LibraryScan, missingText } from './scan'
+import { type LibraryScan, missingText, ScanIssues } from './scan'
 import { ListeningRows } from './activity'
 import {
   Discovery,
@@ -27,6 +28,9 @@ import {
   type SongList,
 } from './discovery'
 import { Resume } from './resume'
+import { EditList } from './edit-list'
+import { Refine, defaults } from './refine'
+import { TrackWindow } from './track-window'
 import { SongActions } from './queue'
 import { DailyMix, SmartLists, smartLists, type Smart } from './smart'
 import { Mixes } from './mixes'
@@ -439,6 +443,13 @@ export function Catalog({
     return () => window.clearTimeout(timer)
   }, [queued])
   const [lists, setLists] = useState<Playlist[]>([])
+  const [expanded, expand] = useState(false)
+  const [selectionFilters, refine] = useState(defaults)
+  const active =
+    selectionFilters.genre !== '*' ||
+    !!selectionFilters.format ||
+    !!selectionFilters.year ||
+    selectionFilters.sort !== 'library'
   const [favorites, filter] = useState(false)
   const [offset, go] = useState(0)
   const { info, busy, rescan } = scan
@@ -454,6 +465,13 @@ export function Catalog({
     q: query,
     favorites: String(favorites),
   })
+  if (view === 'tracks') {
+    const { genre, format, year, sort } = selectionFilters
+    if (genre !== '*') params.set('genre', genre.slice(1))
+    if (format) params.set('format', format)
+    if (year) params.set('year', year)
+    if (sort !== 'library') params.set('sort', sort)
+  }
   if (smart) params.set('smart', smart)
   if (playlist) params.set('playlist', playlist)
   const scope = params.toString()
@@ -468,6 +486,8 @@ export function Catalog({
   }, [selection, visible, detail])
   function browse(next: typeof view) {
     if (view !== next) setSongs([])
+    refine(defaults)
+    expand(false)
     setPlaylist(undefined)
     setSmart(undefined)
     setView(next)
@@ -533,7 +553,7 @@ export function Catalog({
     }
   }, [visible, detail, selection, offset])
   const source = smart ? smartLists[smart].title : playlist || ''
-  const queryActive = !!(playlist || favorites || query)
+  const queryActive = !!(playlist || favorites || query || active)
   async function play(i: number, shuffle = false) {
     if (pending || loaded.current !== selection || !songs[i]) return
     playback.current?.abort()
@@ -581,6 +601,84 @@ export function Catalog({
       : count.toLocaleString('es-ES') + ' reproducciones'
   function renderRows({ tracks, source, counts, album }: SongList) {
     const multidisc = album && tracks.some((t) => t.remote!.disc > 1)
+    function row(i: number) {
+      const song = tracks[i]
+      const t = song.remote!
+      const selected = p.track.remote?.id === t.id
+      return (
+        <Fragment key={t.id}>
+          {album && multidisc && t.disc !== tracks[i - 1]?.remote?.disc && (
+            <h3 className="disc-number">
+              <Disc3 />
+              Disco {t.disc}
+            </h3>
+          )}
+          <div className={'track-row' + (selected ? ' chosen' : '')}>
+            <button
+              className="song"
+              onClick={() => {
+                if (!detail) return void play(i)
+                p.repeat = false
+                p.queue(tracks, i, source)
+                now()
+              }}
+            >
+              {album ? (
+                <span className="track-number">{t.number || i + 1}</span>
+              ) : (
+                <Artwork t={song} small />
+              )}
+              <div>
+                <b>{song.title}</b>
+                <p>{counts ? amountPlays(counts[i]) : song.artist}</p>
+              </div>
+              {selected && <AudioLines />}
+            </button>
+            <button
+              className="album"
+              title={
+                album ? 'Ver artista ' + song.artist : 'Ver álbum ' + song.album
+              }
+              onClick={() =>
+                explore(album ? artistPage(song.artist) : albumPage(song))
+              }
+            >
+              {album ? song.artist : song.album}
+            </button>
+            <span className="format" title={quality(song)}>
+              {album
+                ? quality(song)
+                : t.format +
+                  (t.bits && t.bits > 16 ? ' · ' + t.bits + ' bits' : '')}
+            </span>
+            <time>{formatTime(song.length)}</time>
+            <button
+              className="tool"
+              aria-label={
+                (t.favorite ? 'Quitar de favoritos ' : 'Añadir a favoritos ') +
+                song.title
+              }
+              aria-pressed={t.favorite}
+              onClick={async () => {
+                await setFavorite(p, song)
+                repaint((n) => n + 1)
+                if (favorites || smart === 'millennial') refresh((n) => n + 1)
+              }}
+            >
+              <Star fill={t.favorite ? 'currentColor' : 'none'} />
+            </button>
+            <button
+              className="song-more"
+              disabled={!detail && pending}
+              aria-label={'Opciones de ' + song.title}
+              onClick={() => setOptions(song)}
+            >
+              <Ellipsis />
+            </button>
+          </div>
+        </Fragment>
+      )
+    }
     return (
       <div aria-busy={!detail && pending} className="catalog-list">
         {!detail && (
@@ -591,87 +689,11 @@ export function Catalog({
             <span>Duración</span>
           </div>
         )}
-        {tracks.map((song, i) => {
-          const t = song.remote!
-          const selected = p.track.remote?.id === t.id
-          return (
-            <Fragment key={t.id}>
-              {album && multidisc && t.disc !== tracks[i - 1]?.remote?.disc && (
-                <h3 className="disc-number">
-                  <Disc3 />
-                  Disco {t.disc}
-                </h3>
-              )}
-              <div className={'track-row' + (selected ? ' chosen' : '')}>
-                <button
-                  className="song"
-                  onClick={() => {
-                    if (!detail) return void play(i)
-                    p.repeat = false
-                    p.queue(tracks, i, source)
-                    now()
-                  }}
-                >
-                  {album ? (
-                    <span className="track-number">{t.number || i + 1}</span>
-                  ) : (
-                    <Artwork t={song} small />
-                  )}
-                  <div>
-                    <b>{song.title}</b>
-                    <p>{counts ? amountPlays(counts[i]) : song.artist}</p>
-                  </div>
-                  {selected && <AudioLines />}
-                </button>
-                <button
-                  className="album"
-                  title={
-                    album
-                      ? 'Ver artista ' + song.artist
-                      : 'Ver álbum ' + song.album
-                  }
-                  onClick={() =>
-                    explore(album ? artistPage(song.artist) : albumPage(song))
-                  }
-                >
-                  {album ? song.artist : song.album}
-                </button>
-                <span className="format" title={quality(song)}>
-                  {album
-                    ? quality(song)
-                    : t.format +
-                      (t.bits && t.bits > 16 ? ' · ' + t.bits + ' bits' : '')}
-                </span>
-                <time>{formatTime(song.length)}</time>
-                <button
-                  className="tool"
-                  aria-label={
-                    (t.favorite
-                      ? 'Quitar de favoritos '
-                      : 'Añadir a favoritos ') + song.title
-                  }
-                  aria-pressed={t.favorite}
-                  onClick={async () => {
-                    await setFavorite(p, song)
-                    repaint((n) => n + 1)
-                    if (favorites || smart === 'millennial')
-                      refresh((n) => n + 1)
-                  }}
-                >
-                  <Star fill={t.favorite ? 'currentColor' : 'none'} />
-                </button>
-                <button
-                  className="song-more"
-                  disabled={!detail && pending}
-                  aria-label={'Opciones de ' + song.title}
-                  onClick={() => setOptions(song)}
-                >
-                  <Ellipsis />
-                </button>
-              </div>
-            </Fragment>
-          )
-        })}
+        {detail ? (
+          tracks.map((_, i) => row(i))
+        ) : (
+          <TrackWindow count={tracks.length} row={row} />
+        )}
       </div>
     )
   }
@@ -781,7 +803,10 @@ export function Catalog({
           </div>
           {scan.error && <p role="alert">{scan.error}</p>}
           {info &&
-            (busy || info.skipped > 0 || info.failed || info.missing > 0) && (
+            (busy ||
+              (info.skipped > 0 && !info.issues) ||
+              info.failed ||
+              info.missing > 0) && (
               <p className="report" role="status">
                 {info.failed
                   ? 'Escaneo incompleto. Revisa los permisos y el registro. '
@@ -790,14 +815,12 @@ export function Catalog({
                 {!busy && info.missing > 0
                   ? missingText(info.missing) + ' '
                   : ''}
-                {info.skipped
-                  ? (info.skipped === 1
-                      ? 'Se omitió un elemento.'
-                      : 'Se omitieron ' + info.skipped + ' elementos.') +
-                    ' Consulta el registro del contenedor.'
-                  : ''}
+                {info.skipped > 0 &&
+                  !info.issues &&
+                  'Se omitieron archivos. Consulta al administrador.'}
               </p>
             )}
+          {info && user.admin && <ScanIssues info={info} />}
           <div className="segments">
             {(
               [
@@ -870,6 +893,20 @@ export function Catalog({
                     />
                   </label>
                 )}
+                {view === 'tracks' && (
+                  <button
+                    className="filter refine-toggle"
+                    aria-expanded={expanded}
+                    aria-controls="refine"
+                    aria-label="Filtros y orden"
+                    title="Filtros y orden"
+                    aria-pressed={active}
+                    onClick={() => expand(!expanded)}
+                  >
+                    <ListFilter />
+                    <span>Filtros</span>
+                  </button>
+                )}
                 <button
                   aria-pressed={favorites}
                   onClick={() => {
@@ -905,11 +942,29 @@ export function Catalog({
                   </>
                 )}
               </div>
+              {view === 'tracks' && expanded && (
+                <Refine
+                  value={selectionFilters}
+                  change={refine}
+                  revision={info?.revision}
+                />
+              )}
               {smart && <p className="smart-hint">{smartLists[smart].hint}</p>}
               {(playlist || smart) && (
-                <button className="clear" onClick={() => browse('lists')}>
-                  <X /> Volver a listas
-                </button>
+                <div className="list-toolbar">
+                  <button className="clear" onClick={() => browse('lists')}>
+                    <X /> Volver a listas
+                  </button>
+                  {playlist && (
+                    <EditList
+                      key={playlist}
+                      name={playlist}
+                      done={(name) =>
+                        name ? setPlaylist(name) : browse('lists')
+                      }
+                    />
+                  )}
+                </div>
               )}
               {error && <p role="alert">{error}</p>}
               {songs.length > 0 ? (

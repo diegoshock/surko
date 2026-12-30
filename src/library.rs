@@ -25,9 +25,36 @@ pub struct Status {
     pub(crate) visited: u64,
     updated: u64,
     skipped: u64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    issues: Vec<ScanIssue>,
     missing: usize,
     pub failed: bool,
     pub revision: u64,
+}
+
+#[derive(Clone, Serialize)]
+struct ScanIssue {
+    path: String,
+    reason: &'static str,
+}
+
+impl Status {
+    fn skip(&mut self, path: &Path, reason: &'static str) {
+        self.skipped += 1;
+        if self.issues.len() < 10 {
+            self.issues.push(ScanIssue {
+                path: path.to_string_lossy().into_owned(),
+                reason,
+            });
+        }
+    }
+    pub fn for_user(&self, admin: bool) -> Self {
+        let mut result = self.clone();
+        if !admin {
+            result.issues.clear();
+        }
+        result
+    }
 }
 
 #[derive(Serialize)]
@@ -108,6 +135,26 @@ enum Playback {
     Shuffle,
 }
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum Sort {
+    #[default]
+    Library,
+    Title,
+    Artist,
+    Album,
+    Added,
+    Year,
+    Longest,
+    Shortest,
+}
+
+#[derive(Serialize)]
+pub struct Facets {
+    formats: Vec<String>,
+    years: Vec<u32>,
+}
+
 pub const QUEUE_LIMIT: usize = 3000;
 
 #[derive(Serialize)]
@@ -130,6 +177,10 @@ pub struct Filter {
     smart: Option<crate::smart::List>,
     view: View,
     playback: Playback,
+    sort: Sort,
+    genre: Option<String>,
+    format: Option<String>,
+    year: Option<u32>,
 }
 
 pub(crate) fn normalize(text: &str) -> String {
@@ -329,7 +380,14 @@ impl Library {
                 Err(err) => {
                     eprintln!("Carpeta inaccesible: {err}");
                     complete = false;
-                    self.status.lock().unwrap().skipped += 1;
+                    let relative = err
+                        .path()
+                        .and_then(|p| p.strip_prefix(&self.music).ok())
+                        .unwrap_or(Path::new("."));
+                    self.status.lock().unwrap().skip(
+                        relative,
+                        "Ruta inaccesible. Revisa el montaje y los permisos.",
+                    );
                     continue;
                 }
             };
@@ -338,7 +396,10 @@ impl Library {
             }
             let path = entry.path().strip_prefix(&self.music)?;
             let Some(name) = path.to_str() else {
-                self.status.lock().unwrap().skipped += 1;
+                self.status.lock().unwrap().skip(
+                    path,
+                    "Nombre incompatible con UTF-8. Revisa los caracteres del archivo.",
+                );
                 continue;
             };
             db.prepare_cached("INSERT OR IGNORE INTO seen VALUES(?)")?
@@ -353,7 +414,12 @@ impl Library {
                     if s.skipped < 10 {
                         eprintln!("Archivo omitido {name:?}: {err}")
                     }
-                    s.skipped += 1;
+                    let reason = if err.is::<std::io::Error>() || err.is::<rustix::io::Errno>() {
+                        "Error de lectura. Revisa la ruta y los permisos."
+                    } else {
+                        "No se pudo leer el audio. Comprueba el formato y la duración."
+                    };
+                    s.skip(path, reason);
                     drop(s);
                     db.execute("UPDATE tracks SET available=0 WHERE path=?", [name])?;
                 }
@@ -462,6 +528,19 @@ impl Library {
         Ok(true)
     }
 
+    pub fn facets(&self) -> Result<Facets> {
+        let db = self.connect()?;
+        let formats = db.prepare("SELECT DISTINCT format FROM tracks WHERE available=1 AND format IS NOT NULL ORDER BY format")?
+            .query_map([], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let years = db
+            .prepare(
+                "SELECT DISTINCT year FROM tracks WHERE available=1 AND year>0 ORDER BY year DESC",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(Facets { formats, years })
+    }
+
     pub fn page(&self, owner: i64, f: Filter) -> Result<Page> {
         let mut db = self.connect()?;
         let tx = db.transaction()?;
@@ -471,14 +550,35 @@ impl Library {
         } else {
             ""
         };
+        // Split each distinct set of genre tags just once per request, even
+        // when the same tags appear on thousands of tracks.
+        let genre_clause = if let Some(value) = f.genre {
+            let wanted = normalize(value.trim());
+            let mut genres =
+                tx.prepare("SELECT DISTINCT coalesce(genre,'') FROM tracks WHERE available=1")?;
+            let matching = genres
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            tx.execute_batch("CREATE TEMP TABLE matches_genre (raw TEXT PRIMARY KEY)")?;
+            let mut insert = tx.prepare("INSERT INTO matches_genre VALUES (?)")?;
+            for raw in matching {
+                if crate::mixes::tags(&raw).contains_key(&wanted) {
+                    insert.execute([raw])?;
+                }
+            }
+            "AND coalesce(genre,'') IN matches_genre"
+        } else {
+            ""
+        };
         let criteria = format!(" FROM tracks {selected} LEFT JOIN favorites f ON f.owner=?7 AND f.track_id=tracks.id WHERE available=1 AND instr(search,?1)>0 AND (f.track_id IS NOT NULL)>=?2
                AND (?3 IS NULL OR album=?3) AND (?4 IS NULL OR album_artist=?4)
                AND (?5 IS NULL OR artist=?5 OR album_artist=?5)
-               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE owner=?7 AND name=?6))");
+               AND (?6 IS NULL OR id IN (SELECT track_id FROM playlist_tracks WHERE owner=?7 AND name=?6))
+               AND (?8 IS NULL OR format=?8) AND (?9 IS NULL OR coalesce(year,0)=?9) {genre_clause}");
         let q = normalize(f.q.trim());
         let (songs,albums,artists)=tx.query_row(&format!(
             "SELECT count(*),count(DISTINCT album_artist||char(0)||album),count(DISTINCT artist){criteria}"),
-            params![q,f.favorites,f.album,f.album_artist,f.artist,f.playlist,owner], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
+            params![q,f.favorites,f.album,f.album_artist,f.artist,f.playlist,owner,f.format,f.year], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
         // Group the entire selection before paginating. Only these constant SQL
         // fragments vary between views. All user input is bound below.
         let (total, selection) = match f.view {
@@ -489,6 +589,21 @@ impl Library {
             ),
             View::Recent => (albums, "GROUP BY album_artist,album ORDER BY max(id) DESC"),
             View::Tracks if f.playback == Playback::Shuffle => (songs, "ORDER BY random()"),
+            View::Tracks if !matches!(f.sort, Sort::Library) => (
+                songs,
+                match f.sort {
+                    Sort::Title => "ORDER BY title COLLATE NOCASE,id",
+                    Sort::Artist => "ORDER BY artist COLLATE NOCASE,title COLLATE NOCASE,id",
+                    Sort::Album => {
+                        "ORDER BY album COLLATE NOCASE,album_artist COLLATE NOCASE,disc,number,id"
+                    }
+                    Sort::Added => "ORDER BY id DESC",
+                    Sort::Year => "ORDER BY year DESC,title COLLATE NOCASE,id",
+                    Sort::Longest => "ORDER BY duration DESC,id",
+                    Sort::Shortest => "ORDER BY duration,id",
+                    Sort::Library => unreachable!(),
+                },
+            ),
             View::Tracks if f.smart.is_some() => (songs, "ORDER BY slot"),
             View::Tracks if f.playlist.is_some() => (
                 songs,
@@ -515,7 +630,7 @@ impl Library {
             _ => ",min(id)",
         };
         let mut stmt = tx.prepare(&format!(
-            "SELECT {columns}{representative}{criteria} {selection} LIMIT {limit} OFFSET ?8"
+            "SELECT {columns}{representative}{criteria} {selection} LIMIT {limit} OFFSET ?10"
         ))?;
         let items = stmt
             .query_map(
@@ -527,6 +642,8 @@ impl Library {
                     f.artist,
                     f.playlist,
                     owner,
+                    f.format,
+                    f.year,
                     f.offset
                 ],
                 Track::read,

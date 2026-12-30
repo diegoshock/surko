@@ -796,13 +796,46 @@ function App() {
     }, 100)
     function keys(e: KeyboardEvent) {
       if (
-        e.target === document.body &&
-        e.code === 'Space' &&
-        !document.querySelector('dialog[open]')
-      ) {
+        e.defaultPrevented ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.shiftKey ||
+        document.querySelector('dialog[open]') ||
+        (e.target instanceof HTMLElement &&
+          (e.target.isContentEditable ||
+            e.target.closest('input,textarea,select')))
+      )
+        return
+      if (e.code === 'Space' && e.target === document.body) {
         e.preventDefault()
-        toggle()
+        if (!e.repeat) toggle()
+        return
       }
+      if (!server || !p.tracks.length) return
+      switch (e.code) {
+        case 'KeyJ':
+          p.seek(p.time - 10)
+          break
+        case 'KeyL':
+          p.seek(p.time + 10)
+          break
+        case 'KeyK':
+          if (!e.repeat) toggle()
+          break
+        case 'KeyM':
+          if (!e.repeat) mute()
+          break
+        case 'KeyN':
+          if (!e.repeat) p.select(p.index + 1)
+          break
+        case 'KeyP':
+          if (!e.repeat) p.select(p.index - 1)
+          break
+        default:
+          return
+      }
+      e.preventDefault()
     }
     if (server) {
       network?.addEventListener('change', server.connectionChanged)
@@ -845,6 +878,8 @@ function App() {
       pause: () => p.pause(),
       nexttrack: () => p.select(p.index + 1),
       previoustrack: () => p.select(p.index - 1),
+      seekbackward: ({ seekOffset }) => p.seek(p.time - (seekOffset ?? 10)),
+      seekforward: ({ seekOffset }) => p.seek(p.time + (seekOffset ?? 10)),
       seekto: ({ seekTime }) => {
         if (seekTime !== undefined) p.seek(seekTime)
       },
@@ -859,6 +894,8 @@ function App() {
     }
     return () => {
       ms.metadata = null
+      ms.playbackState = 'none'
+      ms.setPositionState?.()
       for (const action of actions) {
         try {
           ms.setActionHandler(action, null)
@@ -866,6 +903,19 @@ function App() {
       }
     }
   }, [p, p.track])
+  useEffect(() => {
+    if (!server || !('mediaSession' in navigator) || !p.tracks.length) return
+    const ms = navigator.mediaSession
+    ms.playbackState = p.playing ? 'playing' : 'paused'
+    const duration = p.track.length
+    if (Number.isFinite(duration) && duration > 0 && Number.isFinite(p.time)) {
+      ms.setPositionState?.({
+        duration,
+        position: Math.max(0, Math.min(p.time, duration)),
+        playbackRate: p.rate,
+      })
+    }
+  }, [server, p.track, p.playing, p.rate, Math.floor(p.time)])
   const fav = p.track.remote?.favorite ?? liked.includes(p.index)
   const [category, section] = useState('General')
   const settings = () => {
@@ -874,6 +924,10 @@ function App() {
   }
   const open = () => file.current!.click()
   const recentVolume = useRef(0.75)
+  function mute() {
+    if (p.volume) recentVolume.current = p.volume
+    p.setVolume(p.volume ? 0 : recentVolume.current)
+  }
   return (
     <div
       className={
@@ -1212,10 +1266,7 @@ function App() {
               <div className="volume">
                 <Tool
                   label={p.volume ? 'Silenciar' : 'Activar sonido'}
-                  onClick={() => {
-                    if (p.volume) recentVolume.current = p.volume
-                    p.setVolume(p.volume ? 0 : recentVolume.current)
-                  }}
+                  onClick={mute}
                 >
                   {p.volume ? <Volume2 /> : <VolumeX />}
                 </Tool>
@@ -1342,10 +1393,22 @@ function App() {
               dominio propio o una VPN, puedes elegir la conexión.
             </p>
             {server.tuning.awayRate > 0 && (
-              <p>
-                El NAS prepara el MP3 antes de reproducirlo. Puede tardar unos
-                segundos. La reproducción continua se pausa en este modo.
-              </p>
+              <div className="lyrics-option">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={server.tuning.prefetch}
+                    onChange={(e) =>
+                      server.tune({ prefetch: e.target.checked })
+                    }
+                  />
+                  Preparar el siguiente MP3
+                </label>
+                <p>
+                  El NAS adelanta la conversión si está libre. La primera pista
+                  puede tardar unos segundos. El modo continuo se pausa con MP3.
+                </p>
+              </div>
             )}
           </div>
         ) : server && category === 'En línea' ? (
@@ -1477,6 +1540,16 @@ function App() {
                   : 'El fundido depende del navegador y de la conexión. Con 0 s la siguiente pista empieza al finalizar la actual.'
                 : 'Demo instrumental. La letra ilustra la sincronización y no incluye voz.'}
             </p>
+            {server && (
+              <details className="shortcuts">
+                <summary>Atajos de teclado</summary>
+                <p>
+                  J / L · Retroceder o avanzar 10 s<br />K · Reproducir o pausar
+                  <br />P / N · Pista anterior o siguiente
+                  <br />M · Silenciar o activar sonido
+                </p>
+              </details>
+            )}
           </>
         )}
       </dialog>

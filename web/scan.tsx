@@ -7,6 +7,7 @@ interface Status {
   visited: number
   updated: number
   skipped: number
+  issues?: { path: string; reason: string }[]
   missing: number
   failed: boolean
   revision: number
@@ -82,6 +83,33 @@ export function missingText(n: number) {
         ' pistas faltantes del catálogo.'
 }
 
+export function ScanIssues({ info }: { info: Status }) {
+  if (!info.issues?.length) return null
+  return (
+    <details className="scan-issues">
+      <summary>
+        {info.skipped === 1
+          ? 'Se omitió un elemento'
+          : 'Se omitieron ' + info.skipped + ' elementos'}{' '}
+        · Ver detalles
+      </summary>
+      <ul>
+        {info.issues.map(({ path, reason }, i) => (
+          <li key={i}>
+            <bdi>{path || '/music'}</bdi> · {reason}
+          </li>
+        ))}
+      </ul>
+      {info.skipped > info.issues.length && (
+        <p>
+          Se muestran los primeros diez. Consulta el registro del contenedor
+          para más información.
+        </p>
+      )}
+    </details>
+  )
+}
+
 export function Maintenance({ scan }: { scan: LibraryScan }) {
   const { info, busy, error, rescan } = scan
   return (
@@ -119,6 +147,7 @@ export function Maintenance({ scan }: { scan: LibraryScan }) {
           </>
         )}
       </div>
+      {info && <ScanIssues info={info} />}
       {error && <p role="alert">{error}</p>}
       <button className="action" disabled={busy} onClick={rescan}>
         <RefreshCw />

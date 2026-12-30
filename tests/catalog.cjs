@@ -39,7 +39,11 @@ async function run(browser) {
       (t) => t.id,
     ),
   )
-  assert.ok(all.length > 300)
+  const total = await page.evaluate(
+    async () => (await (await fetch('/api/tracks')).json()).total,
+  )
+  assert.ok(total > 300)
+  assert.equal(all.length, Math.min(3000, total))
   await click('Reproducir selección en aleatorio')
   await click('Pausar')
   const saved = await page.evaluate(async () =>
@@ -47,7 +51,9 @@ async function run(browser) {
       (t) => t.id,
     ),
   )
-  assert.deepEqual(new Set(saved), new Set(all))
+  if (total <= 3000) assert.deepEqual(new Set(saved), new Set(all))
+  else assert.ok(saved.some((id) => !all.includes(id)))
+  assert.equal(new Set(saved).size, saved.length)
   assert.equal(saved.length, all.length)
   assert.notDeepEqual(saved, all)
   assert.ok(saved.slice(0, 60).some((id) => !all.slice(0, 60).includes(id)))
@@ -56,15 +62,52 @@ async function run(browser) {
     saved.length,
     'pistas sin desplazamiento previo',
   )
+  await click('Cola')
+  await page.locator('.queue-row [aria-current]').waitFor()
+  assert.ok((await page.locator('.queue-row').count()) <= 120)
+  await page.locator('.queue .songs').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await page.waitForFunction(
+    () => !document.querySelector('.queue-row [aria-current]'),
+  )
+  await click('Ir a la canción actual')
+  await page.locator('.queue-row [aria-current]').waitFor()
   await click('Biblioteca')
   await count(60)
-  const first = await rows.first().elementHandle()
+  const first = await rows.first().innerText()
   await page.setViewportSize({ width: 390, height: 844 })
-  for (let n = 60; n < all.length; n += 60) {
-    await rows.last().scrollIntoViewIfNeeded()
-    await count(Math.min(n + 60, all.length))
+  let max = 0
+  for (let n = 60; n < total; n += 60) {
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+    await page.waitForFunction(
+      (n) =>
+        document
+          .querySelector('.more-songs span')
+          ?.textContent.startsWith(n + ' de '),
+      Math.min(n + 60, total),
+      { polling: 30 },
+    )
+    max = Math.max(max, await rows.count())
   }
-  assert.ok(await first.evaluate((el) => el.isConnected))
+  assert.ok(max <= 120)
+  console.log('Catálogo', total, 'máximo de filas montadas', max)
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await page.waitForFunction(() => {
+    const last = [...document.querySelectorAll('.catalog-list .song')].at(-1)
+    return (
+      last &&
+      last.getBoundingClientRect().bottom > 0 &&
+      last.getBoundingClientRect().bottom <= window.innerHeight
+    )
+  })
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.catalog-list .song')?.getBoundingClientRect()
+        .top < window.innerHeight,
+  )
+  assert.equal(await rows.first().innerText(), first)
   assert.equal(await page.locator('.more-songs button').count(), 0)
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),

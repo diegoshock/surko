@@ -60,8 +60,12 @@ async fn tracks(
         .await
         .map(Json)
 }
-async fn status(State(app): State<App>) -> Json<Status> {
-    Json(app.library.status.lock().unwrap().clone())
+async fn facets(State(app): State<App>) -> HttpResult<Json<library::Facets>> {
+    blocking(move || app.library.facets()).await.map(Json)
+}
+
+async fn status(Extension(user): Extension<User>, State(app): State<App>) -> Json<Status> {
+    Json(app.library.status.lock().unwrap().for_user(user.admin))
 }
 async fn scan(Extension(user): Extension<User>, State(app): State<App>) -> StatusCode {
     if !user.admin {
@@ -132,6 +136,27 @@ struct Quality {
     kbps: Option<u16>,
 }
 
+async fn metrics(
+    Extension(user): Extension<User>,
+    State(app): State<App>,
+) -> HttpResult<Json<delivery::Metrics>> {
+    if !user.admin {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    blocking(move || Ok(Json(app.encoder.metrics()))).await
+}
+
+async fn prepare_mp3(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+    Query(quality): Query<Quality>,
+) -> HttpResult<StatusCode> {
+    let kbps = quality.kbps.ok_or(StatusCode::BAD_REQUEST)?;
+    let (input, _) = blocking(move || app.library.stream(id)).await?;
+    app.encoder.render(input, kbps, true).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn web_audio(
     State(app): State<App>,
     Path(id): Path<i64>,
@@ -142,7 +167,7 @@ async fn web_audio(
         return audio(State(app), Path(id), headers).await;
     };
     let (input, _) = blocking(move || app.library.stream(id)).await?;
-    let output = app.encoder.render(input, kbps).await?;
+    let output = app.encoder.render(input, kbps, false).await?;
     range_response(output, "audio/mpeg", headers).await
 }
 
@@ -248,6 +273,7 @@ async fn main() -> anyhow::Result<()> {
     };
     let protected = Router::new()
         .route("/status", get(status))
+        .route("/metrics", get(metrics))
         .route(
             "/activity",
             get(activity::summary).post(activity::report_time),
@@ -261,7 +287,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/theme", put(access::theme))
         .route("/mixes/genres", get(mixes::genres))
         .route("/mixes/preview", post(mixes::preview))
-        .route("/playlists", post(mixes::save))
+        .route("/playlists", post(mixes::save).patch(mixes::edit))
         .route("/users", get(access::users).post(access::create))
         .route("/users/{id}", axum::routing::patch(access::enable))
         .route("/security/{action}", post(access::security))
@@ -269,11 +295,13 @@ async fn main() -> anyhow::Result<()> {
         .route("/devices/{id}", axum::routing::delete(clients::revoke))
         .route("/scan", post(scan))
         .route("/tracks", get(tracks))
+        .route("/facets", get(facets))
         .route("/tracks/{id}/playlists", get(playlists).put(membership))
         .route("/tracks/{id}/radio", get(mixes::radio))
         .route("/tracks/{id}/played", post(smart::played))
         .route("/tracks/{id}/favorite", put(favorite))
         .route("/tracks/{id}/audio", get(web_audio))
+        .route("/tracks/{id}/prepare", post(prepare_mp3))
         .route("/tracks/{id}/lyrics", get(lyrics))
         .route("/tracks/{id}/lyrics/{provider}", post(online::lookup))
         .route("/artist", get(discovery::profile))

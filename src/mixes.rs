@@ -263,6 +263,48 @@ pub async fn save(
     .await
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub enum Edit {
+    Rename { name: String, to: String },
+    Delete { name: String },
+}
+
+// Lists are stored as memberships. Change all their rows together, including
+// temporarily unavailable tracks, without changing files or playback state.
+pub async fn edit(
+    State(app): State<App>,
+    Extension(user): Extension<User>,
+    Json(input): Json<Edit>,
+) -> HttpResult<StatusCode> {
+    blocking(move || {
+        let mut db = app.library.connect()?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changed = match input {
+            Edit::Rename { name, to } => {
+                let to = to.trim();
+                if to.is_empty() || to.chars().count() > 80 || to.chars().any(char::is_control) {
+                    return Ok(StatusCode::BAD_REQUEST);
+                }
+                if tx.prepare("SELECT 1 FROM playlist_tracks WHERE owner=? AND name=? COLLATE NOCASE AND name<>?")?
+                    .exists(params![user.id, to, name])? {
+                    return Ok(StatusCode::CONFLICT);
+                }
+                tx.execute("UPDATE playlist_tracks SET name=? WHERE owner=? AND name=?",params![to, user.id, name])?
+            }
+            Edit::Delete { name } => tx.execute(
+                "DELETE FROM playlist_tracks WHERE owner=? AND name=?",
+                params![user.id, name],
+            )?,
+        };
+        if changed == 0 {
+            return Ok(StatusCode::NOT_FOUND);
+        }
+        tx.commit()?;
+        Ok(StatusCode::NO_CONTENT)
+    }).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

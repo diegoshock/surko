@@ -16,6 +16,7 @@ export type Tuning = {
   fade: number
   connection: 'auto' | 'home' | 'away'
   awayRate: number
+  prefetch: boolean
 }
 
 export function readTuning(raw: string | null): Tuning {
@@ -26,6 +27,7 @@ export function readTuning(raw: string | null): Tuning {
     fade: 4,
     connection: 'auto',
     awayRate: 0,
+    prefetch: true,
   }
   try {
     const v = JSON.parse(raw || '{}')
@@ -39,6 +41,7 @@ export function readTuning(raw: string | null): Tuning {
     if (v.connection === 'home' || v.connection === 'away')
       defaults.connection = v.connection
     if ([96, 160, 256].includes(v.awayRate)) defaults.awayRate = v.awayRate
+    defaults.prefetch = v.prefetch !== false
     defaults.continuous = v.continuous === true
     if (Number.isInteger(v.fade) && v.fade >= 0 && v.fade <= 12)
       defaults.fade = v.fade
