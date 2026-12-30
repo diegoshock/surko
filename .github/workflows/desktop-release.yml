@@ -1,0 +1,47 @@
+name: Adjuntar Surko Desktop al borrador
+on:
+  push:
+    branches: [main]
+    paths: ['.github/desktop-release.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  attach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validar la compilación y adjuntar los archivos sin publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          input=.github/desktop-release.json
+          version=$(jq -er .version "$input")
+          run=$(jq -er .run "$input")
+          digest=$(jq -er .sha256 "$input")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$run" =~ ^[0-9]+$ && "$digest" =~ ^[a-f0-9]{64}$ ]]
+          tag="desktop-v$version"
+          commit=$(gh api "repos/$GH_REPO/actions/runs/$run" --jq '
+            select(.path == ".github/workflows/desktop.yml" and .head_branch == "main" and .conclusion == "success") | .head_sha')
+          [[ "$commit" =~ ^[a-f0-9]{40}$ ]]
+          gh release view "$tag" --json isDraft,targetCommitish | jq -e --arg sha "$commit" '.isDraft and .targetCommitish == $sha'
+          artifact=$(gh api "repos/$GH_REPO/actions/runs/$run/artifacts" --jq '
+            .artifacts[] | select(.name == "surko-windows-x64" and .expired == false) | .id')
+          [[ "$artifact" =~ ^[0-9]+$ ]]
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GH_REPO/actions/artifacts/$artifact/zip" > desktop.zip
+          echo "$digest  desktop.zip" | sha256sum --check -
+          prefix="Surko-Desktop-$version-Windows-x64"
+          files=("$prefix.exe" "$prefix-Setup.exe" "$prefix-SHA256.txt")
+          unzip -q desktop.zip "${files[@]}"
+          sha256sum --check "$prefix-SHA256.txt"
+          gh release upload "$tag" "${files[@]}"
