@@ -1,8 +1,23 @@
-# Surko Desktop 1.0.2 para Windows
+# Surko Desktop 1.1.0 para Windows
 
 Cliente Subsonic para Windows 10 y 11 de 64 bits (x64). Surko sigue funcionando en el NAS. El PC necesita acceso al servidor y Microsoft Edge WebView2, sin Docker ni acceso a la carpeta de música.
 
-[Instalador para Windows](https://github.com/diegoshock/surko/releases/download/desktop-v1.0.2/Surko-Desktop-1.0.2-Windows-x64-Setup.exe) · [Descargas y sumas SHA-256](https://github.com/diegoshock/surko/releases/tag/desktop-v1.0.2)
+[Instalador para Windows](https://github.com/diegoshock/surko/releases/download/desktop-v1.1.0/Surko-Desktop-1.1.0-Windows-x64-Setup.exe) · [Descargas y sumas SHA-256](https://github.com/diegoshock/surko/releases/tag/desktop-v1.1.0)
+
+## Inicio, actividad y letras
+
+Para usar todas las funciones, actualiza el contenedor a [Surko 1.5.1](https://github.com/diegoshock/surko/releases/tag/v1.5.1) y cierra la aplicación antes de instalar Desktop 1.1.0. Si ya tenías un dispositivo, conserva sus credenciales. Mantén **Automática · Proxy de Windows** en redes administradas. Si actualizas el servidor con la aplicación abierta, cierra y vuelve a abrir Desktop para que detecte las nuevas funciones.
+
+![Inicio en Windows con una biblioteca de demostración](../docs/desktop-inicio.png)
+
+- **Inicio** muestra el último álbum añadido o la pista actual, el mix diario, las canciones más escuchadas, las reproducciones recientes y hasta 13 álbumes nuevos. Pulsa un álbum para ver todas sus canciones. El buscador junto a Surko abre los resultados de toda la biblioteca.
+- **Continúa donde lo dejaste** aparece si otro reproductor de la cuenta guardó una cola. Confirma para cargarla en pausa o reproducirla. Al retomar en Windows, la web puede seguir sonando. La posición se guarda al cambiar de pista, al pausar y aproximadamente cada diez segundos. Se comparten hasta 3000 pistas distintas alrededor de la actual. Una cola mayor sigue disponible completa en Windows.
+- **Tu experiencia musical** reúne los minutos escuchados, las reproducciones y la canción, artista y álbum principales. Los datos pertenecen al usuario del dispositivo. El tiempo de Desktop se comunica por intervalos de 15 segundos y al pausar o cambiar de canción. Si cierras la ventana de golpe o se interrumpe la red, el último intervalo puede perderse.
+- En **Ahora suena → Letra**, pulsa un verso para saltar a él. El botón **Línea a línea** o **Palabra a palabra** permite adelantar o retrasar la letra en pasos de 0,25 s hasta ±4 s. Las marcas por sílaba o palabra dependen de la fuente. Si solo hay texto sin tiempos, se muestra para leerlo.
+- Surko busca primero archivos `.elrc` o `.lrc` junto a la pista en el NAS. Para consultar otras fuentes, pulsa **Activar letras en línea** en una pista sin letra, o marca **Conexión → Buscar letras en línea**. Puedes desactivarlo allí. Con **Recordar en este Windows**, la preferencia se guarda en la conexión de Windows. La fuente elegida y el ajuste por canción duran la sesión.
+- En automático, el servidor prueba primero la letra local, luego LyricsPlus y finalmente LRCLIB. El selector también permite elegir una fuente. Solo se envían al proveedor los metadatos de búsqueda que necesita, como título, artista y duración. El audio y las cabeceras de acceso quedan fuera de esas consultas.
+
+### Configurar una conexión
 
 ![Conexión Subsonic de Surko Desktop](../docs/desktop-conexion.png)
 
@@ -45,8 +60,8 @@ Para pedir ayuda basta con el código de error y los segundos que tardó. Manté
 ## Alcance
 
 - Búsqueda local sin tildes, favoritos del servidor, listas, cola, reproducción aleatoria, repetición, volumen, avance y pausa con la barra espaciadora. **Sincronizar** vuelve a consultar el índice del NAS. Las listas y favoritos se editan en el servidor.
-- Audio original con rangos HTTP, portadas y letra con tiempos por línea si el servidor la ofrece. WebView2 reproduce FLAC y otros formatos compatibles con el equipo. La salida de Windows puede remuestrear. El cliente comunica las escuchas mediante `scrobble` al alcanzar 30 segundos o media pista, lo que ocurra primero.
-- Probado con Surko 1.5.0. Otros servidores necesitan POST de formulario Subsonic, respuesta JSON y `search3` con consulta vacía y paginación. El catálogo se carga en memoria en páginas de 500 hasta un límite de 100 000 pistas. El modo de usuario utiliza token y sal nueva en cada petición. La clave API requiere OpenSubsonic.
+- Audio original con rangos HTTP, portadas y letras sincronizadas según la fuente. WebView2 reproduce FLAC y otros formatos compatibles con el equipo. La salida de Windows puede remuestrear. El cliente comunica las escuchas mediante `scrobble` al alcanzar 30 segundos o media pista, lo que ocurra primero.
+- Probado con Surko 1.5.0 y 1.5.1. En 1.5.0 siguen disponibles el catálogo, los álbumes recientes, el mix diario y las letras locales por línea. Para sincronizar la cola, la actividad y los minutos, consultar proveedores y recibir las marcas de palabra se necesita la extensión de Surko 1.5.1 o posterior. Otros servidores necesitan POST de formulario Subsonic, respuesta JSON y `search3` con consulta vacía y paginación. El catálogo se carga en memoria en páginas de 500 hasta un límite de 100 000 pistas. El modo de usuario utiliza token y sal nueva en cada petición. La clave API requiere OpenSubsonic.
 - El proceso Rust sirve la interfaz integrada a su ventana Tauri por un puerto aleatorio de `127.0.0.1` y una ruta aleatoria por ejecución. Solo expone operaciones específicas. Envía las credenciales y las cabeceras al servidor configurado. Ningún puerto del PC necesita abrirse a la red.
 
 ## Firma y descargas
@@ -54,7 +69,7 @@ Para pedir ayuda basta con el código de error y los segundos que tardó. Manté
 Los ejecutables de esta entrega carecen de firma Authenticode. Windows puede avisar de un editor desconocido. Verifica el origen y la suma publicada. No desactives las protecciones de Windows.
 
 ```powershell
-Get-FileHash .\Surko-Desktop-1.0.2-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\Surko-Desktop-1.1.0-Windows-x64-Setup.exe -Algorithm SHA256
 ```
 
 Para firmar futuras versiones, el editor debe disponer de una identidad de firma de código de confianza, por ejemplo Microsoft Artifact Signing si está disponible en su región, o un certificado Authenticode de una entidad reconocida. Firma primero el ejecutable y después el instalador con sello de tiempo. Verifica con `Get-AuthenticodeSignature` y calcula las sumas después de firmar. Mantén el material de firma fuera del repositorio. Una firma válida acredita al editor, pero SmartScreen también evalúa reputación.

@@ -29,19 +29,25 @@ struct Login {
     remember: bool,
 }
 
+fn info(server: &Server) -> Value {
+    json!({"server":server.name, "extended":server.extended,"online":server.online(), "remembered":server.remembered})
+}
+
 async fn establish(
     session: Session,
     config: Config,
     remember: Option<bool>,
 ) -> Result<Json<Value>, Failure> {
     let mut slot = session.lock().await;
-    let server = Server::connect(config).await.map_err(problem)?;
+    let server = Server::connect(config, remember.unwrap_or(true))
+        .await
+        .map_err(problem)?;
     match remember {
         Some(true) => server.save().map_err(problem)?,
         Some(false) => vault::clear().map_err(problem)?,
         _ => {}
     }
-    let info = json!({"server":server.name});
+    let info = info(&server);
     *slot = Some(Arc::new(server));
     Ok(Json(info))
 }
@@ -56,7 +62,7 @@ async fn connect(
 }
 async fn restore(State(session): State<Session>) -> Result<Json<Value>, Failure> {
     if let Some(server) = session.lock().await.as_ref() {
-        return Ok(Json(json!({"server":server.name})));
+        return Ok(Json(info(server)));
     }
     match vault::read().map_err(problem)? {
         Some(config) => establish(session, config, None).await,
@@ -107,6 +113,7 @@ async fn resource(
                 ("songOffset", offset.as_str()),
             ],
         ),
+        "newest" => ("getAlbumList2", vec![("type", "newest"), ("size", "13")]),
         "lists" => ("getPlaylists", vec![]),
         "playlist" => ("getPlaylist", vec![("id", id)]),
         "lyrics" => ("getLyricsBySongId", vec![("id", id)]),
@@ -182,6 +189,76 @@ async fn played(
     Ok(StatusCode::NO_CONTENT)
 }
 
+// Keep the bridge limited to known operations. Device credentials and
+// Cloudflare headers stay in the Rust client, even for online lyric lookup.
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum Desktop {
+    Activity,
+    Resume { full: bool },
+    Elapsed { milliseconds: u32 },
+    Save { snapshot: Value },
+    Lyrics { id: String, source: String },
+    Online { enabled: bool },
+}
+async fn desktop(
+    State(session): State<Session>,
+    Json(input): Json<Desktop>,
+) -> Result<Json<Value>, Failure> {
+    let guard = session.lock().await;
+    let server = guard
+        .clone()
+        .ok_or((StatusCode::UNAUTHORIZED, "Sin conexión."))?;
+    if !server.extended {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Actualiza el servidor Surko a 1.5.1 o posterior.",
+        ));
+    }
+    if let Desktop::Online { enabled } = input {
+        server.set_online(enabled).map_err(problem)?;
+        return Ok(Json(info(&server)));
+    }
+    drop(guard);
+    let value;
+    let args = match &input {
+        Desktop::Activity => vec![("action", "activity")],
+        Desktop::Resume { full } => vec![
+            ("action", "resume"),
+            ("full", if *full { "true" } else { "false" }),
+        ],
+        Desktop::Elapsed { milliseconds } => {
+            value = milliseconds.to_string();
+            vec![("action", "elapsed"), ("milliseconds", &value)]
+        }
+        Desktop::Save { snapshot } => {
+            value = snapshot.to_string();
+            vec![("action", "save"), ("snapshot", &value)]
+        }
+        Desktop::Lyrics { id, source } => {
+            if source != "local"
+                && !(server.online() && matches!(source.as_str(), "lyricsplus" | "lrclib"))
+            {
+                return Err((
+                    StatusCode::FORBIDDEN,
+                    "Activa las letras en línea para consultar esta fuente.",
+                ));
+            }
+            vec![
+                ("action", "lyrics"),
+                ("id", id.as_str()),
+                ("source", source.as_str()),
+            ]
+        }
+        Desktop::Online { .. } => unreachable!(),
+    };
+    server
+        .json("surkoDesktop", &args)
+        .await
+        .map(Json)
+        .map_err(problem)
+}
+
 // A per-launch capability and a random loopback port isolate the webview.
 // The server only exposes bundled content and the fixed Subsonic operations.
 async fn start() -> std::io::Result<String> {
@@ -218,6 +295,10 @@ async fn start() -> std::io::Result<String> {
         .route("/restore", post(restore))
         .route("/forget", post(forget))
         .route("/played", post(played))
+        .route(
+            "/surko",
+            post(desktop).layer(DefaultBodyLimit::max(64 * 1024)),
+        )
         .route("/{action}", get(resource))
         .layer(DefaultBodyLimit::max(16384))
         .with_state(Session::default());
@@ -266,4 +347,59 @@ async fn main() {
     // Developer harness only. The Windows build never prints the capability.
     println!("{}", start().await.unwrap());
     std::future::pending::<()>().await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Runs through WinHTTP in the Windows release workflow. Keep all provider
+    // traffic inside a loopback server, using disposable, synthetic data.
+    #[tokio::test]
+    async fn lyrics_require_opt_in_and_use_the_device_connection() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let app=Router::new()
+            .route("/rest/ping.view",post(||async {
+                Json(json!({"subsonic-response":{"status":"ok","type":"surko","surkoDesktop":1}}))
+            }))
+            .route("/rest/surkoDesktop.view",post(|headers:HeaderMap,body:String|async move {
+                assert_eq!(headers["x-fixture"],"test");
+                let params=url::form_urlencoded::parse(body.as_bytes()).into_owned().collect::<std::collections::HashMap<_,_>>();
+                assert_eq!(params["apiKey"],"test-only");
+                assert_eq!(params["action"],"lyrics");
+                assert_eq!(params["source"],"lrclib");
+                assert_eq!(params["id"],"23");
+                Json(json!({"subsonic-response":{"status":"ok","lyrics":"[00:01.00]Test"}}))
+            }));
+        let fixture = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let session = Session::default();
+        let config=serde_json::from_value(json!({"url":url,"headers":[["X-Fixture","test"]],"key":true,"user":"","secret":"test-only"})).unwrap();
+        let server = Server::connect(config, false).await.unwrap();
+        let connection = info(&server);
+        *session.lock().await = Some(Arc::new(server));
+        assert_eq!(connection["extended"], true);
+        assert_eq!(connection["online"], false);
+        let lookup = || {
+            desktop(
+                State(session.clone()),
+                Json(Desktop::Lyrics {
+                    id: "23".into(),
+                    source: "lrclib".into(),
+                }),
+            )
+        };
+        assert_eq!(lookup().await.unwrap_err().0, StatusCode::FORBIDDEN);
+        // Change only the session preference. Never write a real user's vault.
+        let Json(updated) = desktop(
+            State(session.clone()),
+            Json(Desktop::Online { enabled: true }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(updated["online"], true);
+        let Json(result) = lookup().await.unwrap();
+        assert_eq!(result["lyrics"], "[00:01.00]Test");
+        fixture.abort();
+    }
 }

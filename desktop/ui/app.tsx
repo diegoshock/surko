@@ -2,6 +2,7 @@ import {
   useState,
   useEffect,
   useMemo,
+  useCallback,
   useRef,
   memo,
   type CSSProperties,
@@ -28,30 +29,27 @@ import {
   ChevronLeft,
   X,
   LogOut,
-  Disc3,
+  House,
+  ChartNoAxesColumn,
 } from 'lucide-react'
-import { Mark, sampleColors } from '../../web/art'
+import { Mark, sampleColors, CoverUrl } from '../../web/art'
 import { PlayerArt, type PlayerFrames } from '../../web/player-art'
 import { Connect, request, type Connection } from './connection'
 
-type Song = {
-  id: string
-  title: string
-  artist: string
-  album: string
-  albumId?: string
-  coverArt?: string
-  duration: number
-  suffix?: string
-  bitDepth?: number
-  samplingRate?: number
-  starred?: string
-}
-type Playlist = { id: string; name: string; songCount: number }
-type Line = { start?: number; value: string }
+import { Experience } from '../../web/activity'
+import { Home, type Album, type SharedPlayer } from './home'
+import {
+  Artwork,
+  media,
+  coverUrl,
+  fromTrack,
+  type Song,
+  type Playlist,
+} from './model'
+import { Playback } from './playback'
+import { Lyrics, type Preferences } from './lyrics'
+
 type Catalog = { searchResult3?: { song?: Song[] } }
-const media = (kind: string, id: string) =>
-  kind + '?id=' + encodeURIComponent(id)
 const norm = (s: string) =>
   s
     .normalize('NFD')
@@ -69,23 +67,6 @@ const format = (song: Song) =>
 const clock = (s: number) =>
   Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0')
 const percent = (n: number) => ({ '--value': 100 * n + '%' }) as CSSProperties
-
-function Artwork({ song }: { song: Song }) {
-  const [missing, set] = useState('')
-  return song.coverArt && missing !== song.coverArt ? (
-    <img
-      className="art"
-      alt=""
-      loading="lazy"
-      src={media('cover', song.coverArt)}
-      onError={() => set(song.coverArt!)}
-    />
-  ) : (
-    <span className="art fallback">
-      <Disc3 />
-    </span>
-  )
-}
 
 // Retain the outgoing artwork until the new image is fully decoded.
 function useCover(song?: Song) {
@@ -139,77 +120,6 @@ function useCover(song?: Song) {
     [],
   )
   return frames
-}
-
-function Lyrics({
-  id,
-  time,
-  seek,
-}: {
-  id: string
-  time: number
-  seek: (n: number) => void
-}) {
-  const [lines, set] = useState<Line[]>()
-  const ref = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const ac = new AbortController()
-    request<{
-      lyricsList?: { structuredLyrics?: { offset?: number; line: Line[] }[] }
-    }>(media('lyrics', id), undefined, ac.signal)
-      .then((r) => {
-        const lyric = r.lyricsList?.structuredLyrics?.[0]
-        if (!ac.signal.aborted)
-          set(
-            (lyric?.line ?? []).map((l) => ({
-              ...l,
-              start:
-                l.start == null
-                  ? undefined
-                  : Math.max(0, (l.start - (lyric?.offset || 0)) / 1000),
-            })),
-          )
-      })
-      .catch(() => {
-        if (!ac.signal.aborted) set([])
-      })
-    return () => ac.abort()
-  }, [id])
-  const current = lines?.findLastIndex(
-    (l) => l.start != null && l.start <= time,
-  )
-  useEffect(() => {
-    ref.current?.scrollIntoView({
-      block: 'center',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 'instant'
-        : 'smooth',
-    })
-  }, [current])
-  if (!lines?.length)
-    return (
-      <div className="desk-empty">
-        <Quote />
-        <p>
-          {lines ? 'Sin letra disponible en el servidor' : 'Buscando letra…'}
-        </p>
-      </div>
-    )
-  return (
-    <div className="verses">
-      {lines.map((l, i) => (
-        <button
-          key={i}
-          disabled={l.start == null}
-          ref={i === current ? ref : undefined}
-          aria-current={i === current || undefined}
-          onClick={() => seek(l.start!)}
-        >
-          {l.value}
-        </button>
-      ))}
-    </div>
-  )
 }
 
 const Rows = memo(function Rows({
@@ -269,16 +179,31 @@ const Rows = memo(function Rows({
   )
 })
 
-function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
+function LibraryApp({
+  connection,
+  leave,
+}: {
+  connection: Connection
+  leave: () => void
+}) {
+  const { server, extended } = connection
+  const [online, setOnline] = useState(connection.online)
+  const [savingOnline, setSavingOnline] = useState(false)
+  const [preferences] = useState(() => new Map<string, Preferences>())
+  const [album, setAlbum] = useState<Album>()
+  const source = useRef('')
   const [songs, setSongs] = useState<Song[]>([])
   const [lists, setLists] = useState<Playlist[]>([])
   const [list, selectList] = useState<{ name: string; songs: Song[] }>()
-  const [screen, open] = useState<'library' | 'lists' | 'player'>('library')
+  const [screen, open] = useState<
+    'home' | 'library' | 'lists' | 'player' | 'album' | 'experience' | 'search'
+  >('home')
   const [panel, tab] = useState<'lyrics' | 'queue'>('lyrics')
   const [query, search] = useState('')
   const [star, filter] = useState(false)
   const [busy, wait] = useState(true)
   const [error, report] = useState('')
+  const [playback] = useState(() => new Playback(extended, report))
   const [revision, refresh] = useState(0)
   const [queue, enqueue] = useState<Song[]>([])
   const [index, select] = useState(0)
@@ -293,7 +218,43 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
   const song = queue[index]
   const frames = useCover(song)
   const colors = frames.at(-1)?.colors
-  const currentList = screen === 'lists' ? list : undefined
+  const currentList =
+    screen === 'lists' ? list : screen === 'album' ? album : undefined
+  const showSearch = screen === 'search'
+  function sync() {
+    report('')
+    refresh((n) => n + 1)
+  }
+  function navigate(page: typeof screen) {
+    open(page)
+    search('')
+    filter(false)
+    if (page === 'lists') selectList(undefined)
+  }
+  const showPlayer = useCallback((queue = false) => {
+    tab(queue ? 'queue' : 'lyrics')
+    open('player')
+  }, [])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [screen])
+  async function changeOnline(enabled: boolean) {
+    if (savingOnline) return
+    setSavingOnline(true)
+    try {
+      const info = await request<Connection>('surko', {
+        action: 'online',
+        enabled,
+      })
+      setOnline(info.online)
+      if (!enabled) preferences.clear()
+    } catch (e) {
+      prefs.current?.close()
+      report((e as Error).message)
+    } finally {
+      setSavingOnline(false)
+    }
+  }
   const library = currentList?.songs ?? songs
   const matches = useMemo(() => {
     const q = norm(query.trim())
@@ -318,12 +279,11 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
         for (const t of batch) items.set(String(t.id), t)
         if (!batch.length || items.size === before) break
         offset += batch.length
-        if (offset >= 100000)
+        if (offset > 100000)
           throw Error('Este catálogo supera el límite de 100.000 canciones.')
       }
       if (ac.signal.aborted) return
       setSongs([...items.values()])
-      selectList(undefined)
       const result = await request<{ playlists?: { playlist?: Playlist[] } }>(
         'lists',
         undefined,
@@ -346,9 +306,10 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
   }, [volume])
   const toggle = () => {
     const a = audio.current!
-    if (a.paused)
+    if (a.paused) {
+      playback.save(a.currentTime, true)
       void a.play().catch(() => report('No se pudo iniciar el audio.'))
-    else a.pause()
+    } else a.pause()
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -365,17 +326,38 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [song])
-  function start(items: Song[], i: number) {
+  useEffect(() => {
+    const a = audio.current!
+    const flush = () => playback.stop(a)
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [playback])
+  function start(
+    items: Song[],
+    i: number,
+    name = 'Surko Desktop',
+    position = 0,
+    play = true,
+    claim = true,
+  ) {
     if (!items.length) return
     const a = audio.current!,
       pos = (i + items.length) % items.length
+    if (!a.paused) playback.mark(a)
+    source.current = name
+    playback.begin(items, pos, position, name, claim)
     enqueue(items)
     select(pos)
-    tick(0)
+    tick(position)
     durationOf(items[pos].duration || 0)
     report('')
     recorded.current = false
     a.src = media('stream', items[pos].id)
+    if (position > 0) a.currentTime = position
+    if (!play) {
+      playing(false)
+      return
+    }
     void a.play().catch((e) => {
       if (e.name !== 'AbortError')
         report(
@@ -383,29 +365,52 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
         )
     })
   }
+  const shared = useMemo<SharedPlayer | undefined>(
+    () =>
+      extended
+        ? {
+            tracks: { length: queue.length },
+            writer: playback.writer,
+            flushTime: playback.flushTime,
+            readPoint: playback.readPoint,
+            activity: playback.activity,
+            queue: (tracks, index) =>
+              start(tracks.map(fromTrack), index, 'Historial'),
+            resume: (tracks, index, position, name, play) => {
+              loop(false)
+              start(tracks.map(fromTrack), index, name, position, play)
+            },
+          }
+        : undefined,
+    [playback, extended, queue.length],
+  )
   function shuffle() {
     const mix = [...matches]
     for (let n = mix.length - 1; n > 0; n--) {
       const j = Math.floor(Math.random() * (n + 1))
       ;[mix[n], mix[j]] = [mix[j], mix[n]]
     }
-    start(mix, 0)
-    open('player')
+    start(mix, 0, 'Aleatorio')
+    showPlayer()
   }
-  function seek(s: number) {
-    audio.current!.currentTime = s
-    tick(s)
-  }
+  const seek = useCallback((seconds: number) => {
+    const a = audio.current!
+    a.currentTime = seconds
+    tick(a.currentTime)
+  }, [])
   function progress() {
     const a = audio.current!
     tick(a.currentTime)
+    playback.mark(a)
     if (!song || !duration || recorded.current) return
     let played = 0
     for (let i = 0; i < a.played.length; i++)
       played += a.played.end(i) - a.played.start(i)
     if (played >= Math.min(30, duration / 2)) {
       recorded.current = true
-      void request(media('played', song.id), {}).catch(() => {})
+      void request(media('played', song.id), {})
+        .then(() => window.dispatchEvent(new Event('surko-activity')))
+        .catch(() => {})
     }
   }
   async function playlist(item: Playlist) {
@@ -426,13 +431,13 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
   // Stable callback keeps large result sets out of the playback clock.
   const choose = useMemo(
     () => (items: Song[], i: number) => {
-      start(items, i)
-      open('player')
+      start(items, i, currentList?.name || 'Biblioteca')
+      showPlayer()
     },
-    [],
+    [currentList, showPlayer],
   )
   const queueList = useMemo(
-    () => (items: Song[], i: number) => start(items, i),
+    () => (items: Song[], i: number) => start(items, i, source.current),
     [],
   )
   const player = screen === 'player' && song
@@ -454,14 +459,34 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
       )}
       <audio
         ref={audio}
-        onPlaying={() => playing(true)}
-        onPause={() => playing(false)}
+        onPlaying={(e) => {
+          playing(true)
+          playback.mark(e.currentTarget)
+        }}
+        onSeeking={(e) => playback.mark(e.currentTarget)}
+        onSeeked={(e) => {
+          playback.mark(e.currentTarget)
+          playback.save(e.currentTarget.currentTime)
+        }}
+        onPause={(e) => {
+          playing(false)
+          playback.stop(e.currentTarget)
+        }}
         onTimeUpdate={progress}
         onLoadedMetadata={(e) => {
           if (Number.isFinite(e.currentTarget.duration))
             durationOf(e.currentTarget.duration)
         }}
-        onEnded={() => start(queue, repeat ? index : index + 1)}
+        onEnded={() =>
+          start(
+            queue,
+            repeat ? index : index + 1,
+            source.current,
+            0,
+            true,
+            false,
+          )
+        }
         onError={() => {
           playing(false)
           report('No se pudo leer esta pista. Comprueba el acceso al servidor.')
@@ -469,33 +494,67 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
       />
       <header>
         <div className="bar">
-          <button className="brand" onClick={() => open('library')}>
-            <Mark />
-            surko
-          </button>
-          <nav>
+          <div className="brand-area">
+            <button
+              className="brand"
+              aria-label="surko"
+              onClick={() => navigate('home')}
+            >
+              <Mark />
+              <span>surko</span>
+            </button>
+            {(screen === 'home' ||
+              showSearch ||
+              screen === 'player' ||
+              screen === 'experience') && (
+              <label className="quick-search">
+                <Search />
+                <input
+                  type="search"
+                  aria-label="Buscar"
+                  placeholder="Buscar"
+                  value={showSearch ? query : ''}
+                  onChange={(event) => {
+                    const value = event.target.value
+                    search(value)
+                    filter(false)
+                    open(value ? 'search' : 'home')
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') navigate('home')
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <nav aria-label="Principal">
             {(
               [
+                ['home', 'Inicio', House],
                 ['library', 'Biblioteca', Library],
                 ['lists', 'Listas', ListMusic],
+                ['experience', 'Tu experiencia musical', ChartNoAxesColumn],
                 ['player', 'Ahora suena', AudioLines],
               ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                aria-current={screen === id || undefined}
-                disabled={id === 'player' && !song}
-                onClick={() => {
-                  open(id)
-                  search('')
-                  filter(false)
-                  if (id === 'lists') selectList(undefined)
-                }}
-              >
-                <Icon />
-                {label}
-              </button>
-            ))}
+            ).map(([id, label, Icon]) =>
+              id === 'experience' && !extended ? null : (
+                <button
+                  key={id}
+                  aria-label={label}
+                  title={label}
+                  aria-current={
+                    screen === id ||
+                    (id === 'library' && (showSearch || screen === 'album')) ||
+                    undefined
+                  }
+                  disabled={id === 'player' && !song}
+                  onClick={() => navigate(id)}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                </button>
+              ),
+            )}
           </nav>
           <div className="prefs">
             <span className="host">{server}</span>
@@ -509,165 +568,223 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
           </div>
         </div>
       </header>
-      <main>
-        {player ? (
-          <div className="stage">
-            <div className="release">
-              <div className="hero">
-                <PlayerArt frames={frames} />
-              </div>
-              <div className="caption">
-                <div className="metadata">
-                  <h1>{song.title}</h1>
-                  <p>
-                    {song.artist} · {song.album}
-                  </p>
-                  {format(song) && (
-                    <span className="fidelity">
-                      <AudioLines />
-                      {format(song)}
-                    </span>
-                  )}
+      <CoverUrl.Provider value={coverUrl}>
+        <main>
+          {screen === 'home' ? (
+            <Home
+              songs={songs}
+              lists={lists}
+              current={song}
+              active={active}
+              busy={busy}
+              shared={shared}
+              library={() => navigate('library')}
+              album={(item) => {
+                setAlbum(item)
+                navigate('album')
+              }}
+              play={(items, i, name) => {
+                start(items, i, name)
+                showPlayer()
+              }}
+              player={showPlayer}
+              resume={() => {
+                if (audio.current?.paused) toggle()
+                showPlayer()
+              }}
+              sync={sync}
+            />
+          ) : screen === 'experience' && shared ? (
+            <Experience
+              p={shared}
+              now={() => showPlayer()}
+              library={() => navigate('library')}
+            />
+          ) : player ? (
+            <div className="stage">
+              <div className="release">
+                <div className="hero">
+                  <PlayerArt frames={frames} />
+                </div>
+                <div className="caption">
+                  <div className="metadata">
+                    <h1>{song.title}</h1>
+                    <p>
+                      {song.artist} · {song.album}
+                    </p>
+                    {format(song) && (
+                      <span className="fidelity">
+                        <AudioLines />
+                        {format(song)}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-            <aside>
-              <div className="segments">
-                <button
-                  aria-pressed={panel === 'lyrics'}
-                  onClick={() => tab('lyrics')}
-                >
-                  <Quote />
-                  Letra
-                </button>
-                <button
-                  aria-pressed={panel === 'queue'}
-                  onClick={() => tab('queue')}
-                >
-                  <ListMusic />
-                  Cola
-                </button>
-              </div>
-              {panel === 'lyrics' ? (
-                <Lyrics key={song.id} id={song.id} time={time} seek={seek} />
-              ) : (
-                <div className="qscroll">
-                  <Rows songs={queue} current={song.id} start={queueList} />
-                </div>
-              )}
-            </aside>
-          </div>
-        ) : (
-          <section className="desk-catalog">
-            <div className="heading">
-              <div>
-                {currentList && (
+              <aside>
+                <div className="segments">
                   <button
-                    className="back"
-                    onClick={() => selectList(undefined)}
+                    aria-pressed={panel === 'lyrics'}
+                    onClick={() => tab('lyrics')}
                   >
-                    <ChevronLeft />
-                    Listas
+                    <Quote />
+                    Letra
                   </button>
-                )}
-                <h1>
-                  {currentList?.name || (showLists ? 'Listas' : 'Biblioteca')}
-                </h1>
-                <p role="status">
-                  {busy
-                    ? 'Sincronizando…'
-                    : showLists
-                      ? lists.length + ' listas'
-                      : matches.length + ' canciones'}
-                </p>
-              </div>
-              <button
-                className="filter"
-                disabled={busy}
-                onClick={() => {
-                  report('')
-                  refresh((n) => n + 1)
-                }}
-              >
-                <RefreshCw className={busy ? 'spin' : ''} />
-                Sincronizar
-              </button>
-            </div>
-            {showLists ? (
-              <div className="list-grid">
-                {lists.map((item) => (
                   <button
-                    className="glass"
-                    key={item.id}
-                    disabled={busy}
-                    onClick={() => playlist(item)}
+                    aria-pressed={panel === 'queue'}
+                    onClick={() => tab('queue')}
                   >
                     <ListMusic />
-                    <div>
-                      <strong>{item.name}</strong>
-                      <p>{item.songCount} canciones</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <>
-                <div className="filters">
-                  <label>
-                    <Search />
-                    <input
-                      type="search"
-                      placeholder="Buscar canción, álbum o artista"
-                      aria-label="Buscar"
-                      value={query}
-                      onChange={(e) => search(e.target.value)}
-                    />
-                  </label>
-                  <button
-                    className="filter"
-                    aria-pressed={star}
-                    onClick={() => filter(!star)}
-                  >
-                    <Star />
-                    Favoritos
-                  </button>
-                  <button
-                    className="filter"
-                    disabled={!matches.length}
-                    onClick={shuffle}
-                  >
-                    <Shuffle />
-                    Aleatorio
-                  </button>
-                  <button
-                    className="action"
-                    disabled={!matches.length}
-                    onClick={() => choose(matches, 0)}
-                  >
-                    <Play fill="currentColor" />
-                    Reproducir
+                    Cola
                   </button>
                 </div>
-                {matches.length ? (
-                  <Rows
-                    key={query + star}
-                    songs={matches}
-                    current={song?.id}
-                    start={choose}
+                {panel === 'lyrics' ? (
+                  <Lyrics
+                    key={song.id}
+                    song={song}
+                    time={time}
+                    audio={audio.current}
+                    seek={seek}
+                    extended={extended}
+                    online={online}
+                    enable={() => void changeOnline(true)}
+                    preferences={preferences}
                   />
                 ) : (
-                  !busy && (
-                    <div className="desk-empty">
-                      <Music2 />
-                      Sin canciones en esta selección
-                    </div>
-                  )
+                  <div className="qscroll">
+                    <Rows songs={queue} current={song.id} start={queueList} />
+                  </div>
                 )}
-              </>
-            )}
-          </section>
-        )}
-      </main>
+              </aside>
+            </div>
+          ) : (
+            <section className="desk-catalog">
+              <div className="heading">
+                <div>
+                  {currentList && (
+                    <button
+                      className="back"
+                      onClick={() =>
+                        navigate(screen === 'album' ? 'home' : 'lists')
+                      }
+                    >
+                      <ChevronLeft />
+                      {screen === 'album' ? 'Inicio' : 'Listas'}
+                    </button>
+                  )}
+                  <h1>
+                    {currentList?.name ||
+                      (showLists
+                        ? 'Listas'
+                        : showSearch
+                          ? 'Resultados'
+                          : 'Biblioteca')}
+                  </h1>
+                  {screen === 'album' && <p>{album?.artist}</p>}
+                  <p role="status">
+                    {busy
+                      ? 'Sincronizando…'
+                      : showLists
+                        ? lists.length + ' listas'
+                        : matches.length + ' canciones'}
+                  </p>
+                </div>
+                {screen === 'album' && album ? (
+                  <Artwork song={album.songs[0]} />
+                ) : (
+                  <button
+                    className="filter"
+                    disabled={busy}
+                    onClick={() => {
+                      sync()
+                      if (currentList) selectList(undefined)
+                    }}
+                  >
+                    <RefreshCw className={busy ? 'spin' : ''} />
+                    Sincronizar
+                  </button>
+                )}
+              </div>
+              {showLists ? (
+                <div className="list-grid">
+                  {lists.map((item) => (
+                    <button
+                      className="glass"
+                      key={item.id}
+                      disabled={busy}
+                      onClick={() => playlist(item)}
+                    >
+                      <ListMusic />
+                      <div>
+                        <strong>{item.name}</strong>
+                        <p>{item.songCount} canciones</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <>
+                  <div className="filters">
+                    {showSearch ? (
+                      <span />
+                    ) : (
+                      <label>
+                        <Search />
+                        <input
+                          type="search"
+                          placeholder="Buscar canción, álbum o artista"
+                          aria-label="Buscar"
+                          value={query}
+                          onChange={(e) => search(e.target.value)}
+                        />
+                      </label>
+                    )}
+                    <button
+                      className="filter"
+                      aria-pressed={star}
+                      onClick={() => filter(!star)}
+                    >
+                      <Star />
+                      Favoritos
+                    </button>
+                    <button
+                      className="filter"
+                      disabled={!matches.length}
+                      onClick={shuffle}
+                    >
+                      <Shuffle />
+                      Aleatorio
+                    </button>
+                    <button
+                      className="action"
+                      disabled={!matches.length}
+                      onClick={() => choose(matches, 0)}
+                    >
+                      <Play fill="currentColor" />
+                      Reproducir
+                    </button>
+                  </div>
+                  {matches.length ? (
+                    <Rows
+                      key={query + star}
+                      songs={matches}
+                      current={song?.id}
+                      start={choose}
+                    />
+                  ) : (
+                    !busy && (
+                      <div className="desk-empty">
+                        <Music2 />
+                        Sin canciones en esta selección
+                      </div>
+                    )
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </main>
+      </CoverUrl.Provider>
       {song && (
         <footer>
           <div className="transport">
@@ -688,7 +805,7 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
             <div className="controls">
               <button
                 className="device"
-                onClick={() => open(player ? 'library' : 'player')}
+                onClick={() => navigate(player ? 'home' : 'player')}
               >
                 <PlayerArt frames={frames} small />
                 <div>
@@ -700,7 +817,7 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
                 <button
                   className="tool"
                   title="Anterior"
-                  onClick={() => start(queue, index - 1)}
+                  onClick={() => start(queue, index - 1, source.current)}
                 >
                   <Rewind fill="currentColor" />
                 </button>
@@ -718,7 +835,7 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
                 <button
                   className="tool"
                   title="Siguiente"
-                  onClick={() => start(queue, index + 1)}
+                  onClick={() => start(queue, index + 1, source.current)}
                 >
                   <FastForward fill="currentColor" />
                 </button>
@@ -765,6 +882,26 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
           </button>
         </div>
         <p>{server} · Subsonic</p>
+        {extended && (
+          <div className="desktop-lyrics-option">
+            <label className="remember">
+              <input
+                type="checkbox"
+                checked={online}
+                disabled={savingOnline}
+                onChange={(e) => void changeOnline(e.target.checked)}
+              />{' '}
+              Buscar letras en línea
+            </label>
+            <p>
+              Si faltan tiempos locales, tu servidor puede enviar el título,
+              artista y duración a LyricsPlus y LRCLIB.{' '}
+              {connection.remembered
+                ? 'Se recuerda con tu conexión.'
+                : 'Solo para esta sesión.'}
+            </p>
+          </div>
+        )}
         <p>
           Al desconectar se olvidan las credenciales guardadas en este equipo.
           Podrás configurar otro servidor.
@@ -773,8 +910,12 @@ function LibraryApp({ server, leave }: { server: string; leave: () => void }) {
           className="action"
           onClick={async () => {
             try {
+              const a = audio.current
+              if (a) {
+                playback.stop(a)
+                a.pause()
+              }
               await request('forget', {})
-              audio.current?.pause()
               leave()
             } catch (e) {
               prefs.current?.close()
@@ -815,7 +956,7 @@ function App() {
     )
   return session ? (
     <LibraryApp
-      server={session.server}
+      connection={session}
       leave={() => {
         report('')
         ready(null)

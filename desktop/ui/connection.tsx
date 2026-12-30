@@ -31,7 +31,12 @@ export async function request<T>(
     throw Error((await response.text()).slice(0, 200) || 'No se pudo conectar.')
   return response.status === 204 ? (undefined as T) : response.json()
 }
-export type Connection = { server: string }
+export type Connection = {
+  server: string
+  extended: boolean
+  online: boolean
+  remembered: boolean
+}
 
 export function Connect({
   ready,

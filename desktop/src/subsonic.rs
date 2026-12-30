@@ -8,17 +8,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     net::Ipv4Addr,
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, Instant},
 };
 use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, &'static str>;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Config {
     pub url: String,
     user: String,
     secret: String,
+    #[serde(default)]
+    lyrics_online: bool,
     key: bool,
     headers: Vec<(String, String)>,
     #[serde(default)]
@@ -29,6 +32,9 @@ pub struct Config {
 
 pub struct Server {
     pub name: String,
+    pub extended: bool,
+    pub remembered: bool,
+    online: AtomicBool,
     route: Route,
     config: Config,
 }
@@ -369,7 +375,7 @@ impl Config {
 }
 
 impl Server {
-    pub async fn connect(config: Config) -> Result<Self> {
+    pub async fn connect(config: Config, remembered: bool) -> Result<Self> {
         if config.secret.trim().is_empty() || (!config.key && config.user.trim().is_empty()) {
             return Err("Completa las credenciales del dispositivo.");
         }
@@ -381,12 +387,29 @@ impl Server {
             config.windows_proxy,
         )
         .await?;
-        success(body)?;
+        let body = success(body)?;
+        let extended = body["type"] == "surko" && body["surkoDesktop"] == 1;
         Ok(Self {
+            extended,
+            remembered,
+            online: AtomicBool::new(extended && config.lyrics_online),
             name: route.base.host_str().unwrap_or_default().to_owned(),
             route,
             config,
         })
+    }
+    pub fn online(&self) -> bool {
+        self.online.load(Ordering::Relaxed)
+    }
+    pub fn set_online(&self, enabled: bool) -> Result<()> {
+        if self.remembered {
+            crate::vault::save(&Config {
+                lyrics_online: enabled,
+                ..self.config.clone()
+            })?;
+        }
+        self.online.store(enabled, Ordering::Relaxed);
+        Ok(())
     }
     pub fn save(&self) -> Result<()> {
         crate::vault::save(&self.config)
@@ -467,6 +490,7 @@ mod tests {
             url: String::new(),
             user: String::new(),
             secret: String::new(),
+            lyrics_online: false,
             key: true,
             ipv4: false,
             windows_proxy: true,

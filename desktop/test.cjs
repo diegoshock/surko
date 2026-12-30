@@ -45,6 +45,23 @@ async function test() {
         }),
       )
     const [password, key] = devices
+    const tracks = (await api('tracks', undefined, 'GET')).items
+    const anchor = tracks.find((t) => t.title === 'Mar de fondo')
+    const intro = tracks.find((t) => t.title === 'Donde cae el sol')
+    await api(
+      'resume',
+      {
+        owner: 1,
+        ids: [intro.id, anchor.id],
+        index: 1,
+        position_ms: 1000,
+        writer: require('node:crypto').randomBytes(16).toString('hex'),
+        sequence: 1,
+        claim: true,
+        source: 'Prueba web',
+      },
+      'PUT',
+    )
     const checks = []
     proxy.on('request', (req, res) => {
       if (req.url === '/rest/ping.view') {
@@ -151,6 +168,64 @@ async function test() {
     await page.getByRole('alert').filter({ hasText: 'SUB-01' }).waitFor()
     await page.locator('[name=secret]').fill(password.password)
     await click('Conectar')
+    await page.getByRole('heading', { name: 'Inicio', exact: true }).waitFor()
+    await page.locator('.feature').waitFor()
+    await page.locator('.daily-banner').waitFor()
+    await page.locator('.listening-panel').nth(1).waitFor()
+    await page.locator('.tiles button').first().waitFor()
+    await page.locator('.resume-card').waitFor()
+    await shot('home')
+    if (process.env.SHOTS)
+      await page.screenshot({
+        path: process.env.SHOTS + '/home-full.png',
+        fullPage: true,
+      })
+    await page.setViewportSize({ width: 820, height: 600 })
+    await shot('compact')
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    await page.setViewportSize({ width: 1240, height: 800 })
+    await page
+      .locator('.tiles button')
+      .filter({ hasText: 'A contraluz' })
+      .click()
+    await page.locator('.desk-row').nth(3).waitFor()
+    assert.equal(await page.locator('.desk-row').count(), 4)
+    await page.getByRole('navigation').getByLabel('Inicio').click()
+    await click('Tu experiencia musical')
+    await page.locator('.experience-total').waitFor()
+    await shot('experience')
+    await click('Inicio')
+    await click('Retomar escucha')
+    await click('Cargar en pausa')
+    await page.locator('.qscroll .desk-row').nth(1).waitFor()
+    assert.equal(await page.locator('.qscroll .desk-row').count(), 2)
+    await page.waitForFunction(() => {
+      const a = document.querySelector('audio')
+      return a.paused && Math.abs(a.currentTime - 1) < 0.1
+    })
+    await click('Letra')
+    await page.locator('.verses .lit .sung').waitFor()
+    assert.equal(
+      await page
+        .locator('.verses .lit .sung')
+        .innerText()
+        .then((t) => t.trim()),
+      'Agua',
+    )
+    await shot('words')
+    await click('Palabra a palabra')
+    await click('Adelantar letra')
+    await page.getByText('0.25 s', { exact: true }).waitFor()
+    await click('Sincronía')
+    await click('Inicio')
+    await page.getByText('Seguir escuchando').waitFor()
+    await click('Reproducir tu mix diario')
+    await page.locator('.qscroll .desk-row').nth(6).waitFor()
+    await click('Biblioteca')
     await page.locator('.desk-row').nth(6).waitFor()
     await shot('library')
     await page
@@ -168,6 +243,51 @@ async function test() {
     )
     await click('Pausar')
     await shot('player')
+    const current = await api('resume?owner=1&full=true', undefined, 'GET')
+    assert.equal(current.items[current.index].id, intro.id)
+    assert(current.position_ms >= 4000)
+    const optOut = await fetch(endpoint('surko'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        action: 'lyrics',
+        id: String(intro.id),
+        source: 'lyricsplus',
+      }),
+    })
+    assert.equal(optOut.status, 403)
+    // No live provider access. Simulate an empty local lookup, a failed
+    // provider and an ELRC result from the next source at the UI boundary.
+    const sources = []
+    await page.route('**/surko', async (route) => {
+      const input = route.request().postDataJSON()
+      if (input.action !== 'lyrics') return route.continue()
+      sources.push(input.source)
+      if (input.source === 'lyricsplus')
+        return route.fulfill({ status: 502, body: 'error' })
+      return route.fulfill({
+        json: {
+          lyrics:
+            input.source === 'lrclib'
+              ? '[00:03.00]<00:03.00>Uno <00:05.00>dos\n[00:07.00]Tres'
+              : '',
+        },
+      })
+    })
+    await click('Cola')
+    await click('Letra')
+    await click('Activar letras en línea')
+    await page.getByText('Uno', { exact: true }).waitFor()
+    assert.deepEqual(sources, ['local', 'local', 'lyricsplus', 'lrclib'])
+    await page.getByLabel('Fuente de la letra').selectOption('local')
+    await page.getByText('Sin letra sincronizada', { exact: true }).waitFor()
+    await page.getByTitle('Conexión').click()
+    await page.getByLabel('Buscar letras en línea').click()
+    await page.waitForFunction(
+      () => !document.querySelector('.desktop-lyrics-option input').checked,
+    )
+    await click('Cerrar')
+    await page.unroute('**/surko')
     await click('Cola')
     assert.equal(await page.locator('.desk-row').count(), 7)
     await page.getByTitle('Siguiente').click()
@@ -182,7 +302,7 @@ async function test() {
     await click('Clave API')
     await page.locator('[name=secret]').fill(key.apiKey)
     await click('Conectar')
-    await page.getByLabel('Buscar').fill('orbita')
+    await page.getByRole('searchbox', { name: 'Buscar' }).fill('orbita')
     await page.getByText('Gravedad', { exact: true }).waitFor()
     assert.equal(await page.locator('.desk-row').count(), 1)
     await api('devices/' + key.device.id, undefined, 'DELETE')
@@ -195,7 +315,8 @@ async function test() {
       'getCoverArt',
       'getPlaylists',
       'getPlaylist',
-      'getLyricsBySongId',
+      'surkoDesktop',
+      'getAlbumList2',
     ])
       assert(methods.has('/rest/' + method + '.view'), method)
     assert.deepEqual(errors, [])
