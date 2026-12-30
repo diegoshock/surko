@@ -1,6 +1,8 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod subsonic;
 mod vault;
+#[cfg(windows)]
+mod windows_http;
 use axum::{
     Json, Router,
     body::Body,

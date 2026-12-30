@@ -114,6 +114,8 @@ async function test() {
     }
     await page.goto(url)
     await page.locator('form.connect').waitFor()
+    const network = page.getByRole('combobox', { name: 'Conexión' })
+    assert.equal(await network.inputValue(), 'windows')
     await shot('login')
     await page.locator('[name=url]').fill(server + '/redirect')
     await page.locator('[name=user]').fill(password.device.id)
@@ -135,7 +137,7 @@ async function test() {
       assert.ok(!(await warning.innerText()).includes('secret-test'))
     }
     await page.locator('[name=url]').fill(server + '/rest/')
-    await page.getByLabel('Usar IPv4').check()
+    await network.selectOption('ipv4')
     await click('Probar servidor')
     await page.getByRole('status').filter({ hasText: 'por IPv4' }).waitFor()
     assert.deepEqual(checks, [['c', 'v', 'f']])

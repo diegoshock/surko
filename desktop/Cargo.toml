@@ -1,6 +1,6 @@
 [package]
 name = "surko-desktop"
-version = "1.0.1"
+version = "1.0.2"
 edition = "2024"
 rust-version = "1.91"
 publish = false
@@ -16,8 +16,10 @@ md-5 = "0.10"
 reqwest = {version="0.12", default-features=false, features=["native-tls","stream","json","system-proxy"]}
 
 [target.'cfg(windows)'.dependencies]
+futures-util = {version="0.3", default-features=false}
+serde_urlencoded = "0.7"
 tauri = {version="2.12",features=[]}
-windows-sys = {version="0.61", features=["Win32_Security_Credentials","Win32_Foundation"]}
+windows-sys = {version="0.61", features=["Win32_Security_Credentials","Win32_Foundation","Win32_Networking_WinHttp"]}
 
 [build-dependencies]
 tauri-build = {version="2.7", features=[]}

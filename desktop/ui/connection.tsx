@@ -45,7 +45,7 @@ export function Connect({
   const [running, wait] = useState<'' | 'probe' | 'connect'>('')
   const busy = !!running
   const [checked, show] = useState('')
-  const [ipv4, prefer] = useState(false)
+  const [network, setNetwork] = useState('windows')
   const [headers, setHeaders] = useState<number[]>([])
   const [next, increment] = useState(0)
   const [insecure, warn] = useState(false)
@@ -63,22 +63,32 @@ export function Connect({
         ['CF-Access-Client-Id', field('cfId')],
         ['CF-Access-Client-Secret', field('cfSecret')],
       )
-    const route = { url: field('url').trim(), headers: extra, ipv4 }
+    const route = {
+      url: field('url').trim(),
+      headers: extra,
+      windows_proxy: network === 'windows',
+      ipv4: network === 'ipv4',
+    }
     wait(mode)
     report('')
     show('')
     try {
       if (mode === 'probe') {
-        const result = await request<{ elapsed_ms: number; ipv4: boolean }>(
-          'probe',
-          route,
-        )
-        if (result.ipv4) prefer(true)
+        const result = await request<{
+          elapsed_ms: number
+          ipv4: boolean
+          windows_proxy: boolean
+        }>('probe', route)
+        if (result.ipv4) setNetwork('ipv4')
         show(
           'Subsonic respondió en ' +
             result.elapsed_ms.toLocaleString('es-ES') +
             ' ms' +
-            (result.ipv4 ? ' por IPv4' : '') +
+            (result.windows_proxy
+              ? ' mediante Windows'
+              : result.ipv4
+                ? ' por IPv4'
+                : '') +
             '. Pulsa Conectar para validar el dispositivo.',
         )
         return
@@ -257,25 +267,26 @@ export function Connect({
               Añadir cabecera
             </button>
           </details>
-          <div className="network-options">
-            <label className="remember">
-              <input
-                name="ipv4"
-                type="checkbox"
-                checked={ipv4}
-                onChange={(e) => prefer(e.target.checked)}
-              />
-              Usar IPv4
-            </label>
-            <label className="remember">
-              <input name="remember" type="checkbox" />
-              Recordar en este Windows
-              <ShieldCheck />
-            </label>
-          </div>
+          <label className="network">
+            Conexión
+            <select
+              name="network"
+              value={network}
+              onChange={(event) => setNetwork(event.target.value)}
+            >
+              <option value="windows">Automática · Proxy de Windows</option>
+              <option value="compat">Compatibilidad · IPv4 e IPv6</option>
+              <option value="ipv4">Compatibilidad · Solo IPv4</option>
+            </select>
+          </label>
+          <label className="remember">
+            <input name="remember" type="checkbox" />
+            Recordar en este Windows
+            <ShieldCheck />
+          </label>
           <p className="probe-hint">
-            Probar servidor envía las cabeceras configuradas y comprueba
-            Subsonic sin usar las credenciales del dispositivo.
+            «Probar servidor» envía las cabeceras configuradas sin incluir las
+            credenciales del dispositivo.
           </p>
           {checked && (
             <p className="probe-ok" role="status">

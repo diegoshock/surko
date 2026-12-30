@@ -1,8 +1,8 @@
-# Surko Desktop 1.0.1 para Windows
+# Surko Desktop 1.0.2 para Windows
 
 Cliente Subsonic para Windows 10 y 11 de 64 bits (x64). Surko sigue funcionando en el NAS. El PC necesita acceso al servidor y Microsoft Edge WebView2, sin Docker ni acceso a la carpeta de música.
 
-[Instalador para Windows](https://github.com/diegoshock/surko/releases/download/desktop-v1.0.1/Surko-Desktop-1.0.1-Windows-x64-Setup.exe) · [Descargas y sumas SHA-256](https://github.com/diegoshock/surko/releases/tag/desktop-v1.0.1)
+[Instalador para Windows](https://github.com/diegoshock/surko/releases/download/desktop-v1.0.2/Surko-Desktop-1.0.2-Windows-x64-Setup.exe) · [Descargas y sumas SHA-256](https://github.com/diegoshock/surko/releases/tag/desktop-v1.0.2)
 
 ![Conexión Subsonic de Surko Desktop](../docs/desktop-conexion.png)
 
@@ -13,19 +13,25 @@ Cliente Subsonic para Windows 10 y 11 de 64 bits (x64). Surko sigue funcionando 
 3. Escribe la URL completa de tu servidor. Por ejemplo, `https://musica.ejemplo.com`. Puedes incluir el prefijo de un proxy. El cliente añade `/rest/` si falta. HTTP solo se admite en direcciones locales de confianza. El tráfico HTTP viaja sin cifrar, incluidas las claves API.
 4. Elige el tipo de acceso y usa las **credenciales del dispositivo**. La cuenta web y el segundo factor se gestionan desde Surko en el NAS.
 5. Si tu servidor utiliza Cloudflare Access, despliega **Cloudflare Access y cabeceras**. Usa el ID y secreto de un [token de servicio](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/) autorizado por una política de **Service Auth** de tu aplicación. Ambos campos requieren HTTPS. Es posible añadir otras cabeceras. El cliente no sigue redirecciones de inicio de sesión y mantiene la validación de certificados.
-6. Marca **Recordar en este Windows** si quieres reconectar al abrir la app. Windows guarda una sola conexión en el Administrador de credenciales de tu cuenta. Pulsa **Conectar**. Para cambiarla, abre **Conexión → Desconectar y olvidar**. También puedes eliminar la entrada genérica `SurkoDesktop/Subsonic/v1` en Windows. Revoca el dispositivo en el NAS si pierdes el PC.
+6. Deja **Conexión → Automática · Proxy de Windows**. Pulsa **Probar servidor** para comprobar la ruta antes de iniciar sesión.
+7. Marca **Recordar en este Windows** si quieres reconectar al abrir la app. Windows guarda una sola conexión en el Administrador de credenciales de tu cuenta. Pulsa **Conectar**. Para cambiarla, abre **Conexión → Desconectar y olvidar**. También puedes eliminar la entrada genérica `SurkoDesktop/Subsonic/v1` en Windows. Revoca el dispositivo en el NAS si pierdes el PC.
 
 ## Diagnosticar la conexión
 
-Si la versión 1.0.0 se detenía a los diez segundos, cierra la aplicación e instala la actualización sobre la anterior. Conserva el dispositivo de Surko. En **Servidor**, escribe la URL pública HTTPS de la aplicación de Cloudflare, con el prefijo si corresponde. En un túnel HTTPS habitual el puerto 4690 pertenece al origen interno.
+Cierra Surko Desktop e instala la actualización sobre la anterior. Las conexiones guardadas en 1.0.0 y 1.0.1 se abren en modo automático incluso si antes usaban IPv4. Puedes conservar el dispositivo y el contenedor de Unraid. Para Cloudflare usa la URL pública HTTPS, con el prefijo si corresponde. En un túnel HTTPS habitual el puerto 4690 pertenece al origen interno.
 
-1. Introduce las cabeceras para esa dirección. Windows se conecta desde el cliente Rust, con sus propias conexiones y sin usar las cookies de tu navegador. El acceso web con una sesión abierta no confirma el acceso del token de servicio. Surko reconoce la configuración de proxy de Windows compatible con su cliente HTTP.
-2. Pulsa **Probar servidor**. Se envían las cabeceras configuradas y un POST a `/rest/ping.view` sin usuario, contraseña ni clave API de Surko. La prueba no guarda datos, no abre una sesión y no sigue redirecciones. Una respuesta Subsonic que pide credenciales también confirma que la ruta responde.
-3. Si se agota el plazo de apertura de 10 segundos al conectar con un dominio, Surko intenta una vez más por IPv4 con un máximo de 20 segundos de apertura. Conserva HTTPS, validación del certificado, proxy y cabeceras. Para ir directamente por esa vía, marca **Usar IPv4**. Si la red solo ofrece IPv6, deja la casilla desmarcada.
+1. Introduce las cabeceras de acceso para esa dirección. La sesión web de Cloudflare del navegador es independiente del token de servicio.
+2. **Automática · Proxy de Windows** utiliza WinHTTP y consulta las reglas del sistema, incluido el proxy fijo o automático (PAC/WPAD). Windows decide cómo acceder a cada URL. La prueba, el inicio de sesión y la reproducción usan este mismo modo, con validación TLS para HTTPS y sin seguir redirecciones. Si falla, Surko no cambia de modo por su cuenta.
+3. **Probar servidor** envía las cabeceras configuradas y un POST a `/rest/ping.view` sin usuario, contraseña ni clave API de Surko. La prueba no guarda datos ni abre una sesión. Una respuesta Subsonic que pide credenciales también confirma que la ruta responde.
 4. Cuando veas **Subsonic respondió**, pulsa **Conectar** con las credenciales del dispositivo. Solo se guardan si la autenticación tiene éxito y **Recordar en este Windows** está marcado.
+
+Los modos de compatibilidad conservan el cliente anterior para redes que lo admitan. **IPv4 e IPv6** reintenta una vez por IPv4 si la conexión a un dominio agota su plazo inicial. **Solo IPv4** fija esa familia de direcciones. En redes administradas con detección de proxy, mantén el modo automático y consulta al equipo de TI si la aplicación requiere autorización.
 
 | Mensaje | Qué revisar |
 | --- | --- |
+| PROXY-01 | Windows no pudo obtener las reglas automáticas del proxy. Consulta con TI la configuración de red de tu cuenta. |
+| PROXY-02 o HTTP 407 | Comprueba con TI si el proxy admite la autenticación de aplicaciones de Windows. Las cabeceras de Cloudflare sirven para otra etapa. |
+| TLS-01 | Pide a TI que revise la cadena de confianza del certificado del servidor o del proxy. |
 | DNS-01 o RED-01 a RED-05 | Comprueba el dominio, la conexión y el proxy de Windows. Para separar la red local de la ruta pública, puedes probar desde una LAN de confianza la dirección local de Surko sin cabeceras de Access y sin credenciales con **Probar servidor**. |
 | HTTP 3xx, HTTP 401, HTTP 403 o HTML-01 | Comprueba la URL final, la política **Service Auth** de esa aplicación y el token de servicio autorizado. Mantén Access activo. |
 | HTTP 404 o JSON-01/02 | Comprueba que el proxy dirige la ruta de Subsonic a Surko y que el prefijo es correcto. |
@@ -48,7 +54,7 @@ Para pedir ayuda basta con el código de error y los segundos que tardó. Manté
 Los ejecutables de esta entrega carecen de firma Authenticode. Windows puede avisar de un editor desconocido. Verifica el origen y la suma publicada. No desactives las protecciones de Windows.
 
 ```powershell
-Get-FileHash .\Surko-Desktop-1.0.1-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\Surko-Desktop-1.0.2-Windows-x64-Setup.exe -Algorithm SHA256
 ```
 
 Para firmar futuras versiones, el editor debe disponer de una identidad de firma de código de confianza, por ejemplo Microsoft Artifact Signing si está disponible en su región, o un certificado Authenticode de una entidad reconocida. Firma primero el ejecutable y después el instalador con sello de tiempo. Verifica con `Get-AuthenticodeSignature` y calcula las sumas después de firmar. Mantén el material de firma fuera del repositorio. Una firma válida acredita al editor, pero SmartScreen también evalúa reputación.

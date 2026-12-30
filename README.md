@@ -2,7 +2,7 @@
 
 Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la API en Rust y el reproductor web en español. Los archivos de música se montan en solo lectura. No necesitas Docker Compose.
 
-[**Surko Desktop para Windows x64**](desktop/README.md) · [Descargar la aplicación](https://github.com/diegoshock/surko/releases/tag/desktop-v1.0.1)
+[**Surko Desktop para Windows x64**](desktop/README.md) · [Descargar la aplicación](https://github.com/diegoshock/surko/releases/tag/desktop-v1.0.2)
 
 [Instalación en Unraid](unraid/LEEME.md) · [Plantilla XML](https://raw.githubusercontent.com/diegoshock/surko/main/unraid/surko.xml) · [Plan del proyecto](PLAN.md)
 

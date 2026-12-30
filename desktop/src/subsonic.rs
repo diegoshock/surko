@@ -23,6 +23,8 @@ pub struct Config {
     headers: Vec<(String, String)>,
     #[serde(default)]
     ipv4: bool,
+    #[serde(default = "use_system")]
+    windows_proxy: bool,
 }
 
 pub struct Server {
@@ -31,9 +33,20 @@ pub struct Server {
     config: Config,
 }
 
+// Migrate saved 1.0.0/1.0.1 connections, even if the previous IPv4 retry was on.
+fn use_system() -> bool {
+    cfg!(windows)
+}
+
+enum Transport {
+    Compatible(Client),
+    #[cfg(windows)]
+    System(crate::windows_http::Client),
+}
+
 struct Route {
     base: Url,
-    client: Client,
+    transport: Transport,
     ipv4: bool,
 }
 
@@ -45,11 +58,14 @@ pub struct Probe {
     headers: Vec<(String, String)>,
     #[serde(default)]
     ipv4: bool,
+    #[serde(default = "use_system")]
+    windows_proxy: bool,
 }
 
 #[derive(Serialize)]
 pub struct Reachable {
     elapsed_ms: u128,
+    windows_proxy: bool,
     ipv4: bool,
 }
 
@@ -192,7 +208,7 @@ fn check(response: Response) -> Result<Response> {
             Err("HTTP 404 · No se encontró Subsonic. Comprueba la URL base y la ruta del proxy.")
         }
         407 => Err(
-            "HTTP 407 · El proxy requiere autenticación. Revisa la configuración de red de Windows.",
+            "HTTP 407 · El proxy pide autenticación. Consulta con TI el acceso de aplicaciones de Windows a este servidor.",
         ),
         429 => Err("HTTP 429 · Demasiadas solicitudes. Espera un momento antes de reintentar."),
         502 | 503 | 504 | 520..=526 | 530 => Err(
@@ -212,39 +228,56 @@ impl Route {
         url: &str,
         headers: &[(String, String)],
         form: &impl Serialize,
-        ipv4: bool,
+        mut ipv4: bool,
+        windows_proxy: bool,
     ) -> Result<(Self, Value)> {
         let base = endpoint(url)?;
-        if ipv4 && matches!(base.host(), Some(url::Host::Ipv6(_))) {
-            return Err("Desactiva Usar IPv4 para conectar con una dirección IPv6.");
-        }
         let headers = custom_headers(headers, base.scheme() == "https")?;
-        let mut route = Self {
-            base,
-            client: client(headers.clone(), ipv4)?,
-            ipv4,
-        };
-        let ping = route
-            .base
+        let ping = base
             .join("ping.view")
             .map_err(|_| "Dirección incorrecta.")?;
+        #[cfg(windows)]
+        if windows_proxy {
+            let http = crate::windows_http::Client::new(headers)?;
+            let response = http.post(ping, form, None).await?;
+            let body = tokio::time::timeout(Duration::from_secs(45), decode(check(response)?))
+                .await
+                .map_err(|_| "RED-02 · Subsonic tardó demasiado en responder.")??;
+            return Ok((
+                Self {
+                    base,
+                    transport: Transport::System(http),
+                    ipv4: false,
+                },
+                body,
+            ));
+        }
+        #[cfg(not(windows))]
+        let _ = windows_proxy; // The Linux test harness only has the portable client.
+        if ipv4 && matches!(base.host(), Some(url::Host::Ipv6(_))) {
+            return Err("Elige la conexión automática para una dirección IPv6.");
+        }
+        let mut http = client(headers.clone(), ipv4)?;
         let send = |http: &Client| {
             http.post(ping.clone())
                 .form(form)
                 .timeout(Duration::from_secs(45))
                 .send()
         };
-        let response = match send(&route.client).await {
-            Err(e)
-                if !ipv4 && e.is_connect() && e.is_timeout() && route.base.domain().is_some() =>
-            {
-                route.client = client(headers, true)?;
-                route.ipv4 = true;
-                send(&route.client).await
+        let response = match send(&http).await {
+            Err(e) if !ipv4 && e.is_connect() && e.is_timeout() && base.domain().is_some() => {
+                http = client(headers, true)?;
+                ipv4 = true;
+                send(&http).await
             }
             result => result,
         }
         .map_err(network_problem)?;
+        let route = Self {
+            base,
+            transport: Transport::Compatible(http),
+            ipv4,
+        };
         Ok((route, decode(check(response)?).await?))
     }
 }
@@ -292,7 +325,14 @@ fn success(body: Value) -> Result<Value> {
 
 pub async fn probe(input: Probe) -> Result<Reachable> {
     let start = Instant::now();
-    let (route, body) = Route::open(&input.url, &input.headers, &BASE_FORM, input.ipv4).await?;
+    let (route, body) = Route::open(
+        &input.url,
+        &input.headers,
+        &BASE_FORM,
+        input.ipv4,
+        input.windows_proxy,
+    )
+    .await?;
     // Surko answers with code 10 when a device was intentionally omitted.
     if body["status"] != "failed" || !matches!(body["error"]["code"].as_u64(), Some(10 | 40..=44)) {
         success(body)?;
@@ -300,6 +340,7 @@ pub async fn probe(input: Probe) -> Result<Reachable> {
     Ok(Reachable {
         elapsed_ms: start.elapsed().as_millis(),
         ipv4: route.ipv4,
+        windows_proxy: cfg!(windows) && input.windows_proxy,
     })
 }
 
@@ -332,8 +373,14 @@ impl Server {
         if config.secret.trim().is_empty() || (!config.key && config.user.trim().is_empty()) {
             return Err("Completa las credenciales del dispositivo.");
         }
-        let (route, body) =
-            Route::open(&config.url, &config.headers, &config.form(), config.ipv4).await?;
+        let (route, body) = Route::open(
+            &config.url,
+            &config.headers,
+            &config.form(),
+            config.ipv4,
+            config.windows_proxy,
+        )
+        .await?;
         success(body)?;
         Ok(Self {
             name: route.base.host_str().unwrap_or_default().to_owned(),
@@ -357,11 +404,18 @@ impl Server {
             .base
             .join(&format!("{method}.view"))
             .map_err(|_| "Dirección incorrecta.")?;
-        let mut request = self.route.client.post(url).form(&form);
-        if let Some(range) = range {
-            request = request.header(RANGE, range);
-        }
-        check(request.send().await.map_err(network_problem)?)
+        let response = match &self.route.transport {
+            #[cfg(windows)]
+            Transport::System(http) => http.post(url, &form, range).await?,
+            Transport::Compatible(client) => {
+                let mut request = client.post(url).form(&form);
+                if let Some(range) = range {
+                    request = request.header(RANGE, range);
+                }
+                request.send().await.map_err(network_problem)?
+            }
+        };
+        check(response)
     }
 
     pub async fn json(&self, method: &str, params: &[(&str, &str)]) -> Result<Value> {
@@ -377,6 +431,14 @@ mod tests {
         let saved = serde_json::json!({"url":"https://music.example","headers":[],"user":"example","key":false,"secret":"test-only"});
         let config: Config = serde_json::from_value(saved.clone()).unwrap();
         assert!(!config.ipv4);
+        assert_eq!(config.windows_proxy, cfg!(windows));
+        let mut old = saved.clone();
+        old["ipv4"] = true.into();
+        let migrated: Config = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(migrated.windows_proxy, cfg!(windows));
+        old["windows_proxy"] = false.into();
+        let forced: Config = serde_json::from_value(old).unwrap();
+        assert!(!forced.windows_proxy && forced.ipv4);
         assert!(serde_json::from_value::<Probe>(saved).is_err());
         assert!(success(serde_json::json!({"status":"failed","error":{"code":10}})).is_err());
     }
@@ -407,6 +469,7 @@ mod tests {
             secret: String::new(),
             key: true,
             ipv4: false,
+            windows_proxy: true,
             headers: vec![("CF-Access-Client-Id".into(), "device".into())],
         };
         assert!(custom_headers(&config.headers, true).is_err());
