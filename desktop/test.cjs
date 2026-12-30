@@ -45,7 +45,24 @@ async function test() {
         }),
       )
     const [password, key] = devices
+    const checks = []
     proxy.on('request', (req, res) => {
+      if (req.url === '/rest/ping.view') {
+        let body = ''
+        req.on('data', (chunk) => {
+          body += chunk
+        })
+        req.on('end', () => checks.push([...new URLSearchParams(body).keys()]))
+      }
+      assert.ok(req.headers['user-agent'].startsWith('SurkoDesktop/'))
+      if (req.url.startsWith('/denied/')) {
+        res.writeHead(403)
+        return res.end('secret-test')
+      }
+      if (req.url.startsWith('/html/')) {
+        res.writeHead(200, { 'Content-Type': 'text/html' })
+        return res.end('secret-test')
+      }
       assert.equal(req.headers['x-desktop'], 'test')
       assert.equal(req.method, 'POST')
       assert.ok(!req.url.includes('?'))
@@ -107,7 +124,30 @@ async function test() {
     await page.getByLabel('Valor', { exact: true }).fill('test')
     await click('Conectar')
     await page.getByText(/bloqueó o redirigió/).waitFor()
+    for (const [path, code] of [
+      ['denied', 'HTTP 403'],
+      ['html', 'HTML-01'],
+    ]) {
+      await page.locator('[name=url]').fill(server + '/' + path)
+      await click('Probar servidor')
+      const warning = page.getByRole('alert').filter({ hasText: code })
+      await warning.waitFor()
+      assert.ok(!(await warning.innerText()).includes('secret-test'))
+    }
     await page.locator('[name=url]').fill(server + '/rest/')
+    await page.getByLabel('Usar IPv4').check()
+    await click('Probar servidor')
+    await page.getByRole('status').filter({ hasText: 'por IPv4' }).waitFor()
+    assert.deepEqual(checks, [['c', 'v', 'f']])
+    assert.equal((await fetch(endpoint('songs'))).status, 401)
+    assert.equal(
+      await (await fetch(endpoint('restore'), { method: 'POST' })).json(),
+      null,
+    )
+    await page.locator('[name=secret]').fill('not-a-device-password')
+    await click('Conectar')
+    await page.getByRole('alert').filter({ hasText: 'SUB-01' }).waitFor()
+    await page.locator('[name=secret]').fill(password.password)
     await click('Conectar')
     await page.locator('.desk-row').nth(6).waitFor()
     await shot('library')

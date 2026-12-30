@@ -33,8 +33,7 @@ async fn establish(
     remember: Option<bool>,
 ) -> Result<Json<Value>, Failure> {
     let mut slot = session.lock().await;
-    let server = Server::new(config).map_err(problem)?;
-    server.json("ping", &[]).await.map_err(problem)?;
+    let server = Server::connect(config).await.map_err(problem)?;
     match remember {
         Some(true) => server.save().map_err(problem)?,
         Some(false) => vault::clear().map_err(problem)?,
@@ -43,6 +42,9 @@ async fn establish(
     let info = json!({"server":server.name});
     *slot = Some(Arc::new(server));
     Ok(Json(info))
+}
+async fn probe(Json(input): Json<subsonic::Probe>) -> Result<Json<subsonic::Reachable>, Failure> {
+    subsonic::probe(input).await.map(Json).map_err(problem)
 }
 async fn connect(
     State(session): State<Session>,
@@ -209,6 +211,7 @@ async fn start() -> std::io::Result<String> {
                 )
             }),
         )
+        .route("/probe", post(probe))
         .route("/connect", post(connect))
         .route("/restore", post(restore))
         .route("/forget", post(forget))

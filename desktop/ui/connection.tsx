@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import {
   Cloud,
   ChevronDown,
@@ -42,13 +42,20 @@ export function Connect({
 }) {
   const [key, setKey] = useState(false)
   const [error, report] = useState(issue)
-  const [busy, wait] = useState(false)
+  const [running, wait] = useState<'' | 'probe' | 'connect'>('')
+  const busy = !!running
+  const [checked, show] = useState('')
+  const [ipv4, prefer] = useState(false)
   const [headers, setHeaders] = useState<number[]>([])
   const [next, increment] = useState(0)
   const [insecure, warn] = useState(false)
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
+  async function submit(element: HTMLFormElement, mode: 'probe' | 'connect') {
+    if (
+      busy ||
+      !element.querySelector<HTMLInputElement>('[name=url]')!.reportValidity()
+    )
+      return
+    const form = new FormData(element)
     const field = (name: string) => String(form.get(name) || '')
     const extra = headers.map((i) => [field('header' + i), field('value' + i)])
     if (field('cfId') || field('cfSecret'))
@@ -56,25 +63,41 @@ export function Connect({
         ['CF-Access-Client-Id', field('cfId')],
         ['CF-Access-Client-Secret', field('cfSecret')],
       )
-    wait(true)
+    const route = { url: field('url').trim(), headers: extra, ipv4 }
+    wait(mode)
     report('')
+    show('')
     try {
+      if (mode === 'probe') {
+        const result = await request<{ elapsed_ms: number; ipv4: boolean }>(
+          'probe',
+          route,
+        )
+        if (result.ipv4) prefer(true)
+        show(
+          'Subsonic respondió en ' +
+            result.elapsed_ms.toLocaleString('es-ES') +
+            ' ms' +
+            (result.ipv4 ? ' por IPv4' : '') +
+            '. Pulsa Conectar para validar el dispositivo.',
+        )
+        return
+      }
       ready(
         await request<Connection>('connect', {
           remember: form.has('remember'),
           config: {
-            url: field('url'),
+            ...route,
             user: field('user'),
             secret: field('secret'),
             key,
-            headers: extra,
           },
         }),
       )
     } catch (e) {
       report((e as Error).message)
     } finally {
-      wait(false)
+      wait('')
     }
   }
   return (
@@ -91,169 +114,226 @@ export function Connect({
         </div>
         <div className="edition">Surko Desktop · {DESKTOP_VERSION}</div>
       </div>
-      <form className="connect glass" onSubmit={submit} autoComplete="off">
-        <div className="eyebrow">SUBSONIC</div>
-        <h1>Conecta tu biblioteca</h1>
-        <p>
-          En Surko, crea un acceso en <b>Perfil → Dispositivos</b> y usa sus
-          credenciales aquí.
-        </p>
-        <label>
-          Servidor
-          <input
-            name="url"
-            type="url"
-            required
-            placeholder="https://musica.ejemplo.com"
-            onChange={(e) => warn(/^http:/i.test(e.target.value))}
-          />
-        </label>
-        {insecure && (
-          <p className="warning">
-            HTTP sin cifrar. Úsalo solo en una red local de confianza.
-          </p>
-        )}
-        <div className="segments">
-          {['Usuario y contraseña', 'Clave API'].map((label, i) => (
-            <button
-              key={label}
-              type="button"
-              aria-pressed={key === !!i}
-              onClick={() => setKey(!!i)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className={key ? '' : 'pair'} key={String(key)}>
-          {!key && (
-            <label>
-              Usuario
-              <input
-                required
-                name="user"
-                spellCheck="false"
-                placeholder="Usuario de dispositivo"
-              />
-            </label>
-          )}
-          <label>
-            {key ? 'Clave API' : 'Contraseña'}
-            <input
-              name="secret"
-              required
-              type="password"
-              autoComplete="new-password"
-              placeholder="••••••••••"
-            />
-          </label>
-        </div>
-        <details>
-          <summary>
-            <Cloud />
-            Cloudflare Access y cabeceras
-            <ChevronDown />
-          </summary>
+      <form
+        className="connect glass"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void submit(event.currentTarget, 'connect')
+        }}
+        autoComplete="off"
+        onChange={() => {
+          show('')
+          report('')
+        }}
+      >
+        <fieldset disabled={busy}>
+          <div className="eyebrow">SUBSONIC</div>
+          <h1>Conecta tu biblioteca</h1>
           <p>
-            Opcional. Usa un token de servicio autorizado para esta aplicación
-            mediante HTTPS.
+            En Surko, crea un acceso en <b>Perfil → Dispositivos</b> y usa sus
+            credenciales aquí.
           </p>
           <label>
-            CF-Access-Client-Id
+            Servidor
             <input
-              name="cfId"
-              spellCheck="false"
-              placeholder="ID del cliente"
+              name="url"
+              type="url"
+              required
+              placeholder="https://musica.ejemplo.com"
+              onChange={(e) => warn(/^http:/i.test(e.target.value))}
             />
           </label>
-          <label>
-            CF-Access-Client-Secret
-            <input
-              name="cfSecret"
-              type="password"
-              autoComplete="new-password"
-              placeholder="Secreto del cliente"
-            />
-          </label>
-          {headers.map((i) => (
-            <div className="extra" key={i}>
+          {insecure && (
+            <p className="warning">
+              HTTP sin cifrar. Úsalo solo en una red local de confianza.
+            </p>
+          )}
+          <div className="segments">
+            {['Usuario y contraseña', 'Clave API'].map((label, i) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={key === !!i}
+                onClick={() => setKey(!!i)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className={key ? '' : 'pair'} key={String(key)}>
+            {!key && (
+              <label>
+                Usuario
+                <input
+                  required
+                  name="user"
+                  spellCheck="false"
+                  placeholder="Usuario de dispositivo"
+                />
+              </label>
+            )}
+            <label>
+              {key ? 'Clave API' : 'Contraseña'}
               <input
-                name={'header' + i}
+                name="secret"
                 required
-                aria-label="Cabecera"
-                placeholder="Nombre"
-                spellCheck="false"
-              />
-              <input
-                name={'value' + i}
                 type="password"
                 autoComplete="new-password"
-                required
-                aria-label="Valor"
-                placeholder="Valor"
+                placeholder="••••••••••"
               />
-              <button
-                type="button"
-                aria-label="Quitar cabecera"
-                onClick={() => setHeaders(headers.filter((n) => n !== i))}
-              >
-                <X />
-              </button>
-            </div>
-          ))}
-          <button
-            className="add"
-            type="button"
-            disabled={headers.length >= 10}
-            onClick={() => {
-              setHeaders([...headers, next])
-              increment(next + 1)
-            }}
-          >
-            <Plus />
-            Añadir cabecera
-          </button>
-        </details>
-        <label className="remember">
-          <input name="remember" type="checkbox" />
-          Recordar en este Windows
-          <ShieldCheck />
-        </label>
-        {error && (
-          <p className="warning" role="alert">
-            {error}
+            </label>
+          </div>
+          <details>
+            <summary>
+              <Cloud />
+              Cloudflare Access y cabeceras
+              <ChevronDown />
+            </summary>
+            <p>
+              Usa un token de servicio autorizado mediante HTTPS. La sesión de
+              Cloudflare de tu navegador es independiente.
+            </p>
+            <label>
+              CF-Access-Client-Id
+              <input
+                name="cfId"
+                type="password"
+                autoComplete="new-password"
+                spellCheck="false"
+                placeholder="ID del cliente"
+              />
+            </label>
+            <label>
+              CF-Access-Client-Secret
+              <input
+                name="cfSecret"
+                type="password"
+                autoComplete="new-password"
+                placeholder="Secreto del cliente"
+              />
+            </label>
+            {headers.map((i) => (
+              <div className="extra" key={i}>
+                <input
+                  name={'header' + i}
+                  required
+                  aria-label="Cabecera"
+                  placeholder="Nombre"
+                  spellCheck="false"
+                />
+                <input
+                  name={'value' + i}
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  aria-label="Valor"
+                  placeholder="Valor"
+                />
+                <button
+                  type="button"
+                  aria-label="Quitar cabecera"
+                  onClick={() => {
+                    show('')
+                    report('')
+                    setHeaders(headers.filter((n) => n !== i))
+                  }}
+                >
+                  <X />
+                </button>
+              </div>
+            ))}
+            <button
+              className="add"
+              type="button"
+              disabled={headers.length >= 10}
+              onClick={() => {
+                show('')
+                report('')
+                setHeaders([...headers, next])
+                increment(next + 1)
+              }}
+            >
+              <Plus />
+              Añadir cabecera
+            </button>
+          </details>
+          <div className="network-options">
+            <label className="remember">
+              <input
+                name="ipv4"
+                type="checkbox"
+                checked={ipv4}
+                onChange={(e) => prefer(e.target.checked)}
+              />
+              Usar IPv4
+            </label>
+            <label className="remember">
+              <input name="remember" type="checkbox" />
+              Recordar en este Windows
+              <ShieldCheck />
+            </label>
+          </div>
+          <p className="probe-hint">
+            Probar servidor envía las cabeceras configuradas y comprueba
+            Subsonic sin usar las credenciales del dispositivo.
           </p>
-        )}
-        <button className="action" disabled={busy}>
-          {busy ? (
-            <>
-              <LoaderCircle className="spin" />
-              Conectando…
-            </>
-          ) : (
-            <>
-              Conectar
-              <ArrowRight />
-            </>
+          {checked && (
+            <p className="probe-ok" role="status">
+              {checked}
+            </p>
           )}
-        </button>
-        {issue && (
-          <button
-            className="forget"
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              try {
-                await request('forget', {})
-                location.reload()
-              } catch (e) {
-                report((e as Error).message)
-              }
-            }}
-          >
-            Olvidar conexión guardada
-          </button>
-        )}
+          {error && (
+            <p className="warning" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="connect-actions">
+            <button
+              type="button"
+              className="probe"
+              onClick={(e) => void submit(e.currentTarget.form!, 'probe')}
+            >
+              {running === 'probe' ? (
+                <>
+                  <LoaderCircle className="spin" />
+                  Probando…
+                </>
+              ) : (
+                'Probar servidor'
+              )}
+            </button>
+            <button className="action" disabled={busy}>
+              {running === 'connect' ? (
+                <>
+                  <LoaderCircle className="spin" />
+                  Conectando…
+                </>
+              ) : (
+                <>
+                  Conectar
+                  <ArrowRight />
+                </>
+              )}
+            </button>
+          </div>
+          {issue && (
+            <button
+              className="forget"
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                try {
+                  await request('forget', {})
+                  location.reload()
+                } catch (e) {
+                  report((e as Error).message)
+                }
+              }}
+            >
+              Olvidar conexión guardada
+            </button>
+          )}
+        </fieldset>
       </form>
     </div>
   )

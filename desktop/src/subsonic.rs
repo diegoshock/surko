@@ -6,7 +6,10 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::time::Duration;
+use std::{
+    net::Ipv4Addr,
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, &'static str>;
@@ -18,13 +21,36 @@ pub struct Config {
     secret: String,
     key: bool,
     headers: Vec<(String, String)>,
+    #[serde(default)]
+    ipv4: bool,
 }
 
 pub struct Server {
     pub name: String,
+    route: Route,
+    config: Config,
+}
+
+struct Route {
     base: Url,
     client: Client,
-    config: Config,
+    ipv4: bool,
+}
+
+// This command cannot load, replace or persist a device credential.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Probe {
+    url: String,
+    headers: Vec<(String, String)>,
+    #[serde(default)]
+    ipv4: bool,
+}
+
+#[derive(Serialize)]
+pub struct Reachable {
+    elapsed_ms: u128,
+    ipv4: bool,
 }
 
 fn endpoint(input: &str) -> Result<Url> {
@@ -59,12 +85,12 @@ fn endpoint(input: &str) -> Result<Url> {
     Ok(url)
 }
 
-fn custom_headers(config: &Config, https: bool) -> Result<HeaderMap> {
-    if config.headers.len() > 12 {
+fn custom_headers(headers: &[(String, String)], https: bool) -> Result<HeaderMap> {
+    if headers.len() > 12 {
         return Err("Se admiten hasta 12 cabeceras.");
     }
     let mut map = HeaderMap::new();
-    for (name, value) in &config.headers {
+    for (name, value) in headers {
         let name = HeaderName::from_bytes(name.trim().as_bytes())
             .map_err(|_| "Nombre de cabecera no válido.")?;
         let key = name.as_str();
@@ -109,118 +135,252 @@ fn custom_headers(config: &Config, https: bool) -> Result<HeaderMap> {
     Ok(map)
 }
 
+fn client(headers: HeaderMap, ipv4: bool) -> Result<Client> {
+    let mut builder = Client::builder()
+        .user_agent(concat!("SurkoDesktop/", env!("CARGO_PKG_VERSION")))
+        .redirect(Policy::none())
+        .default_headers(headers)
+        .connect_timeout(Duration::from_secs(if ipv4 { 20 } else { 10 }))
+        .read_timeout(Duration::from_secs(30));
+    if ipv4 {
+        builder = builder.local_address(std::net::IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+    }
+    builder
+        .build()
+        .map_err(|_| "No se pudo iniciar la conexión segura.")
+}
+
+// Use fixed messages only. Transport errors can contain private server URLs.
+fn network_problem(e: reqwest::Error) -> &'static str {
+    if e.is_timeout() {
+        return if e.is_connect() {
+            "RED-01 · Se agotó el tiempo al abrir la conexión. Comprueba el dominio, el puerto HTTPS y la red del PC."
+        } else {
+            "RED-02 · No llegó respuesta a tiempo. Revisa la conexión del túnel con Surko en el NAS."
+        };
+    }
+    let mut source = std::error::Error::source(&e);
+    while let Some(cause) = source {
+        if let Some(io) = cause.downcast_ref::<std::io::Error>() {
+            if io.kind() == std::io::ErrorKind::ConnectionRefused {
+                return "RED-03 · Conexión rechazada. Comprueba que el servicio esté activo y el puerto sea correcto.";
+            }
+            if cfg!(windows) && matches!(io.raw_os_error(), Some(11001 | 11002 | 11004)) {
+                return "DNS-01 · Windows no pudo resolver el dominio. Comprueba el nombre del servidor y el DNS.";
+            }
+        }
+        source = cause.source();
+    }
+    if e.is_connect() {
+        "RED-04 · No se pudo abrir la conexión. Comprueba el DNS, el proxy de Windows y el certificado TLS."
+    } else {
+        "RED-05 · Se interrumpió la comunicación con el servidor."
+    }
+}
+
+fn check(response: Response) -> Result<Response> {
+    match response.status().as_u16() {
+        200 | 206 => Ok(response),
+        300..=399 => Err(
+            "HTTP 3xx · El servidor bloqueó o redirigió la conexión. Usa la URL HTTPS final y verifica la política Service Auth de Cloudflare Access.",
+        ),
+        401 => Err("HTTP 401 · El servidor requiere autorización. Revisa las cabeceras de acceso."),
+        403 => Err(
+            "HTTP 403 · Acceso denegado. Si usas Cloudflare Access, revisa el token de servicio y la política Service Auth de esta aplicación.",
+        ),
+        404 => {
+            Err("HTTP 404 · No se encontró Subsonic. Comprueba la URL base y la ruta del proxy.")
+        }
+        407 => Err(
+            "HTTP 407 · El proxy requiere autenticación. Revisa la configuración de red de Windows.",
+        ),
+        429 => Err("HTTP 429 · Demasiadas solicitudes. Espera un momento antes de reintentar."),
+        502 | 503 | 504 | 520..=526 | 530 => Err(
+            "ORIGEN-01 · El intermediario no pudo responder correctamente. Revisa el túnel, la dirección interna y el estado de Surko en el NAS.",
+        ),
+        _ => Err("HTTP · Respuesta inesperada del servidor Subsonic."),
+    }
+}
+
+const BASE_FORM: [(&str, &str); 3] = [("c", "SurkoDesktop"), ("v", "1.16.1"), ("f", "json")];
+
+impl Route {
+    // Retry only a connection-stage timeout on a host name. Preserve the host,
+    // TLS verification, proxy configuration and headers on both paths. Never
+    // replay HTTP rejections, device operations, media requests or scrobbles.
+    async fn open(
+        url: &str,
+        headers: &[(String, String)],
+        form: &impl Serialize,
+        ipv4: bool,
+    ) -> Result<(Self, Value)> {
+        let base = endpoint(url)?;
+        if ipv4 && matches!(base.host(), Some(url::Host::Ipv6(_))) {
+            return Err("Desactiva Usar IPv4 para conectar con una dirección IPv6.");
+        }
+        let headers = custom_headers(headers, base.scheme() == "https")?;
+        let mut route = Self {
+            base,
+            client: client(headers.clone(), ipv4)?,
+            ipv4,
+        };
+        let ping = route
+            .base
+            .join("ping.view")
+            .map_err(|_| "Dirección incorrecta.")?;
+        let send = |http: &Client| {
+            http.post(ping.clone())
+                .form(form)
+                .timeout(Duration::from_secs(45))
+                .send()
+        };
+        let response = match send(&route.client).await {
+            Err(e)
+                if !ipv4 && e.is_connect() && e.is_timeout() && route.base.domain().is_some() =>
+            {
+                route.client = client(headers, true)?;
+                route.ipv4 = true;
+                send(&route.client).await
+            }
+            result => result,
+        }
+        .map_err(network_problem)?;
+        Ok((route, decode(check(response)?).await?))
+    }
+}
+
+async fn decode(mut response: Response) -> Result<Value> {
+    if response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|v| v.to_ascii_lowercase().starts_with("text/html"))
+    {
+        return Err(
+            "HTML-01 · Llegó una página web en lugar de Subsonic. Revisa la URL y el acceso para tokens de servicio.",
+        );
+    }
+    let mut bytes = Vec::new();
+    while let Some(part) = response.chunk().await.map_err(network_problem)? {
+        if bytes.len() + part.len() > 16 * 1024 * 1024 {
+            return Err("La respuesta supera el límite de 16 MiB.");
+        }
+        bytes.extend_from_slice(&part);
+    }
+    let mut data: Value = serde_json::from_slice(&bytes).map_err(
+        |_| "JSON-01 · Se esperaba JSON de Subsonic. Revisa la dirección y Cloudflare Access.",
+    )?;
+    data.get_mut("subsonic-response")
+        .filter(|body| body.is_object())
+        .map(Value::take)
+        .ok_or("JSON-02 · La respuesta no es de Subsonic. Revisa la dirección base.")
+}
+
+fn success(body: Value) -> Result<Value> {
+    if body["status"] == "ok" {
+        return Ok(body);
+    }
+    Err(match body["error"]["code"].as_u64() {
+        Some(40..=44) => {
+            "SUB-01 · Subsonic rechazó las credenciales. Usa el usuario y la contraseña del dispositivo o su clave API."
+        }
+        Some(50) => "SUB-02 · Este dispositivo no tiene permiso para continuar.",
+        Some(70) => "No se encontró este elemento en el servidor.",
+        _ => "El servidor no admite la operación o devolvió un error Subsonic.",
+    })
+}
+
+pub async fn probe(input: Probe) -> Result<Reachable> {
+    let start = Instant::now();
+    let (route, body) = Route::open(&input.url, &input.headers, &BASE_FORM, input.ipv4).await?;
+    // Surko answers with code 10 when a device was intentionally omitted.
+    if body["status"] != "failed" || !matches!(body["error"]["code"].as_u64(), Some(10 | 40..=44)) {
+        success(body)?;
+    }
+    Ok(Reachable {
+        elapsed_ms: start.elapsed().as_millis(),
+        ipv4: route.ipv4,
+    })
+}
+
+impl Config {
+    fn form(&self) -> Vec<(&'static str, String)> {
+        let mut form = BASE_FORM.map(|(k, v)| (k, v.to_owned())).to_vec();
+        if self.key {
+            form.push(("apiKey", self.secret.trim().to_owned()));
+        } else {
+            let salt = Uuid::new_v4().simple().to_string();
+            let token = format!(
+                "{:x}",
+                Md5::new()
+                    .chain_update(&self.secret)
+                    .chain_update(&salt)
+                    .finalize()
+            );
+            form.extend([
+                ("u", self.user.trim().to_owned()),
+                ("t", token),
+                ("s", salt),
+            ]);
+        }
+        form
+    }
+}
+
 impl Server {
-    pub fn new(config: Config) -> Result<Self> {
-        let base = endpoint(&config.url)?;
-        if config.secret.is_empty() || (!config.key && config.user.trim().is_empty()) {
+    pub async fn connect(config: Config) -> Result<Self> {
+        if config.secret.trim().is_empty() || (!config.key && config.user.trim().is_empty()) {
             return Err("Completa las credenciales del dispositivo.");
         }
-        let headers = custom_headers(&config, base.scheme() == "https")?;
-        let client = Client::builder()
-            .redirect(Policy::none())
-            .default_headers(headers)
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(30))
-            .build()
-            .map_err(|_| "No se pudo iniciar la conexión segura.")?;
+        let (route, body) =
+            Route::open(&config.url, &config.headers, &config.form(), config.ipv4).await?;
+        success(body)?;
         Ok(Self {
-            name: base.host_str().unwrap_or_default().to_owned(),
-            base,
-            client,
+            name: route.base.host_str().unwrap_or_default().to_owned(),
+            route,
             config,
         })
     }
     pub fn save(&self) -> Result<()> {
         crate::vault::save(&self.config)
     }
-
-    // Only fixed method names are supplied by the local router. Authentication
-    // is in the form body, never in media URLs, browser history or error text.
     pub async fn request(
         &self,
         method: &str,
         params: &[(&str, &str)],
         range: Option<&HeaderValue>,
     ) -> Result<Response> {
-        let mut form = vec![("c", "SurkoDesktop"), ("v", "1.16.1"), ("f", "json")];
-        let (salt, token);
-        if self.config.key {
-            form.push(("apiKey", self.config.secret.trim()));
-        } else {
-            salt = Uuid::new_v4().simple().to_string();
-            token = format!(
-                "{:x}",
-                Md5::new()
-                    .chain_update(&self.config.secret)
-                    .chain_update(&salt)
-                    .finalize()
-            );
-            form.extend([
-                ("u", self.config.user.trim()),
-                ("t", token.as_str()),
-                ("s", salt.as_str()),
-            ]);
-        }
-        form.extend_from_slice(params);
+        let mut form: Vec<(&str, String)> = self.config.form();
+        form.extend(params.iter().map(|(k, v)| (*k, (*v).to_owned())));
         let url = self
+            .route
             .base
             .join(&format!("{method}.view"))
             .map_err(|_| "Dirección incorrecta.")?;
-        let mut request = self.client.post(url).form(&form);
+        let mut request = self.route.client.post(url).form(&form);
         if let Some(range) = range {
             request = request.header(RANGE, range);
         }
-        let response = request.send().await.map_err(|e| {
-            if e.is_timeout() {
-                "El servidor tardó demasiado en responder."
-            } else {
-                "No se pudo conectar. Revisa la dirección, la red y el certificado TLS."
-            }
-        })?;
-        match response.status().as_u16() {
-            200 | 206 => Ok(response),
-            300..=399 | 401 | 403 => Err(
-                "El servidor bloqueó o redirigió la conexión. Revisa la URL y la autorización de Access.",
-            ),
-            404 => Err("No se encontró el recurso Subsonic. Revisa la ruta del servidor."),
-            _ => Err("Error al consultar el servidor Subsonic."),
-        }
+        check(request.send().await.map_err(network_problem)?)
     }
 
     pub async fn json(&self, method: &str, params: &[(&str, &str)]) -> Result<Value> {
-        let mut response = self.request(method, params, None).await?;
-        let mut bytes = Vec::new();
-        while let Some(part) = response
-            .chunk()
-            .await
-            .map_err(|_| "Se interrumpió la conexión.")?
-        {
-            if bytes.len() + part.len() > 16 * 1024 * 1024 {
-                return Err("La respuesta supera el límite de 16 MiB.");
-            }
-            bytes.extend_from_slice(&part);
-        }
-        let mut data: Value = serde_json::from_slice(&bytes).map_err(
-            |_| "Se esperaba JSON de Subsonic. Revisa la dirección y Cloudflare Access.",
-        )?;
-        let body = data["subsonic-response"].take();
-        if body["status"] == "ok" {
-            return Ok(body);
-        }
-        Err(match body["error"]["code"].as_u64() {
-            Some(40..=44) => {
-                "Credenciales inválidas. Usa las de Perfil → Dispositivos, no la contraseña web."
-            }
-            Some(50) => "Este dispositivo no tiene permiso para continuar.",
-            Some(70) => "No se encontró este elemento en el servidor.",
-            _ => "El servidor no admite la operación o devolvió un error Subsonic.",
-        })
+        success(decode(self.request(method, params, None).await?).await?)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn previous_credentials_and_probe() {
+        let saved = serde_json::json!({"url":"https://music.example","headers":[],"user":"example","key":false,"secret":"test-only"});
+        let config: Config = serde_json::from_value(saved.clone()).unwrap();
+        assert!(!config.ipv4);
+        assert!(serde_json::from_value::<Probe>(saved).is_err());
+        assert!(success(serde_json::json!({"status":"failed","error":{"code":10}})).is_err());
+    }
+
     #[test]
     fn roots() {
         assert_eq!(
@@ -246,21 +406,25 @@ mod tests {
             user: String::new(),
             secret: String::new(),
             key: true,
+            ipv4: false,
             headers: vec![("CF-Access-Client-Id".into(), "device".into())],
         };
-        assert!(custom_headers(&config, true).is_err());
+        assert!(custom_headers(&config.headers, true).is_err());
         config
             .headers
             .push(("CF-Access-Client-Secret".into(), "secret".into()));
-        assert!(custom_headers(&config, false).is_err());
-        assert!(custom_headers(&config, true).unwrap()["cf-access-client-secret"].is_sensitive());
+        assert!(custom_headers(&config.headers, false).is_err());
+        assert!(
+            custom_headers(&config.headers, true).unwrap()["cf-access-client-secret"]
+                .is_sensitive()
+        );
         for (name, value) in [
             ("host", "elsewhere"),
             ("CF-Access-Client-ID", "duplicate"),
             ("X-Test", "v\r\nHost: invalid"),
         ] {
             config.headers.push((name.into(), value.into()));
-            assert!(custom_headers(&config, true).is_err());
+            assert!(custom_headers(&config.headers, true).is_err());
             config.headers.pop();
         }
     }
