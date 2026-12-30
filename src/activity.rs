@@ -1,5 +1,4 @@
-// Private listening summaries. Wall-clock time comes from the active web
-// player. Subsonic scrobbles count as plays but do not carry elapsed time.
+// Private listening summaries. Web and Desktop measure active playback. Subsonic scrobbles count as plays but do not carry elapsed time.
 use crate::{App, HttpResult, access::User, blocking, library::Track};
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use rusqlite::{Connection, OptionalExtension, Result};
@@ -15,7 +14,10 @@ pub async fn report_time(
     Extension(user): Extension<User>,
     Json(input): Json<Elapsed>,
 ) -> HttpResult<StatusCode> {
-    if !(1..=3_600_000).contains(&input.milliseconds) {
+    add_time(app, user.id, input.milliseconds).await
+}
+pub(crate) async fn add_time(app: App, owner: i64, milliseconds: u32) -> HttpResult<StatusCode> {
+    if !(1..=3_600_000).contains(&milliseconds) {
         return Err(StatusCode::BAD_REQUEST);
     }
     blocking(move || {
@@ -23,7 +25,7 @@ pub async fn report_time(
         db.execute(
             "INSERT INTO listening_time(owner,played_ms) VALUES (?1,?2)
             ON CONFLICT(owner) DO UPDATE SET played_ms=played_ms+excluded.played_ms",
-            rusqlite::params![user.id, input.milliseconds],
+            rusqlite::params![owner, milliseconds],
         )?;
         Ok(StatusCode::NO_CONTENT)
     })
@@ -94,11 +96,13 @@ pub async fn summary(
     State(app): State<App>,
     Extension(user): Extension<User>,
 ) -> HttpResult<Json<Summary>> {
+    read(app, user.id).await.map(Json)
+}
+pub(crate) async fn read(app: App, owner: i64) -> HttpResult<Summary> {
     blocking(move || {
         let mut db = app.library.connect()?;
         let tx = db.transaction()?;
-        let owner = user.id;
-        Ok(Json(Summary {
+        Ok(Summary {
             milliseconds: tx
                 .query_row(
                     "SELECT played_ms FROM listening_time WHERE owner=?",
@@ -116,7 +120,7 @@ pub async fn summary(
             recent: ranking(&tx, owner, Ranking::Recent)?,
             artist: ranking(&tx, owner, Ranking::Artist)?.pop(),
             album: ranking(&tx, owner, Ranking::Album)?.pop(),
-        }))
+        })
     })
     .await
 }

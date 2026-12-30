@@ -3,7 +3,7 @@ import { ChevronRight, History, ListMusic, Play, X } from 'lucide-react'
 import { Artwork } from './art'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 
-type Checkpoint = {
+export type Checkpoint = {
   writer: string
   updated: number
   source: string
@@ -29,7 +29,17 @@ export function Resume({
   openQueue,
   revision,
 }: {
-  p: StreamPlayer
+  p: Pick<StreamPlayer, 'writer' | 'resume'> & {
+    tracks: { length: number }
+  } & (
+      | { owner: number }
+      | {
+          readPoint: (
+            full: boolean,
+            signal: AbortSignal,
+          ) => Promise<Checkpoint | null>
+        }
+    )
   openQueue: () => void
   revision?: number
 }) {
@@ -45,11 +55,14 @@ export function Resume({
     request.current = ac
     wait(full)
     try {
-      const data: Checkpoint | null = await (
-        await api('resume?owner=' + p.owner + '&full=' + full, {
-          signal: ac.signal,
-        })
-      ).json()
+      const data: Checkpoint | null =
+        'readPoint' in p
+          ? await p.readPoint(full, ac.signal)
+          : await (
+              await api('resume?owner=' + p.owner + '&full=' + full, {
+                signal: ac.signal,
+              })
+            ).json()
       if (ac.signal.aborted) return
       warn('')
       if (!data || data.writer === p.writer) {
@@ -181,8 +194,7 @@ export function Resume({
             </p>
           )}
           <p>
-            {p.tracks.length > 0 &&
-              'Esto reemplazará la cola de esta pestaña. '}
+            {p.tracks.length > 0 && 'Esto reemplazará la cola actual. '}
             La posición se guardará desde aquí. Esto no detiene la reproducción
             en otros dispositivos.
           </p>

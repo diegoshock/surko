@@ -186,6 +186,38 @@ call("ping", {"f": "json", "apiKey": "invalid"}, error=44)
 assert call("getUser", {"f": "json", "apiKey": secret})["user"]["username"] == api["device"]["id"]
 
 
+# The Desktop extension only accepts a form, derives the owner from the
+# device and shares the web checkpoint, including stale-writer rejection.
+def desktop(action, credentials=signed, error=None, **fields):
+    form = urlencode({**credentials, "action": action, **fields})
+    data = json.loads(request("/rest/surkoDesktop.view", method="POST", body=form,
+        headers={"Content-Type": "application/x-www-form-urlencoded"})[1])["subsonic-response"]
+    if error is not None:
+        assert data["status"] == "failed" and data["error"]["code"] == error
+    else:
+        assert data["status"] == "ok"
+    return data
+
+
+assert call("ping", c="SurkoDesktop")["surkoDesktop"] == 1
+desktop("activity", {}, error=10)
+desktop("activity", owner=2, error=50)
+desktop("elapsed", milliseconds=0, error=0)
+desktop("elapsed", milliseconds=1250)
+assert desktop("activity", {"apiKey": secret})["activity"] == web("activity")
+assert web("activity")["milliseconds"] == initial["milliseconds"] + 1250
+assert "<00:02.00>" in desktop("lyrics", id=other["id"], source="local")["lyrics"]
+desktop("lyrics", id=track, source="invalid", error=0)
+point = dict(ids=[int(track), int(other["id"])], writer=secrets.token_hex(16),
+             sequence=1, index=1, position_ms=1250, source="Windows", claim=True)
+assert desktop("save", snapshot=json.dumps(point))["saved"]
+assert web("resume?owner=1&full=true") == desktop("resume", full="true")["resume"]
+assert desktop("resume")["resume"]["items"][0]["id"] == int(other["id"])
+web("resume", "PUT", {**point, "owner": 1, "writer": secrets.token_hex(16)}, 204)
+assert not desktop("save", snapshot=json.dumps({**point, "sequence": 2, "claim": False}))["saved"]
+desktop("save", snapshot=json.dumps({**point, "ids": [1,1]}), error=0)
+
+
 def navi(method, use_key, *, span=None, **fields):
     form = dict(c="ReChordNavi", v="1.16.1", f="json")
     if use_key:
@@ -246,6 +278,9 @@ try:
     web("resume", "PUT", dict(owner=1, ids=ids, index=299, position_ms=500,
         writer=secrets.token_hex(16), sequence=1, claim=True, source="Cola completa"), 204)
     assert [t["id"] for t in web("resume?owner=1&full=true")["items"]] == ids
+    large = {**point, "ids": ids + list(range(9000000, 9002700)), "sequence": 3}
+    assert desktop("save", snapshot=json.dumps(large))["saved"]
+    assert desktop("resume")["resume"]["count"] == len(ids)
     mix = "Mezcla " + secrets.token_hex(3)
     web("playlists", "POST", dict(name=mix, ids=ids), 201)
     playlist = next(p for p in call("getPlaylists")["playlists"]["playlist"] if p["name"] == mix)
@@ -281,6 +316,7 @@ finally:
     scan()
 
 revoke(api)
+desktop("activity", {"apiKey": secret}, error=44)
 call("ping", {"f": "json", "apiKey": secret}, error=44)
 call("ping")
 addon = pair("addon")

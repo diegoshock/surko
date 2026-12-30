@@ -1,4 +1,12 @@
-import { memo, useId, useState, useRef, useEffect } from 'react'
+import {
+  createContext,
+  useContext,
+  memo,
+  useId,
+  useState,
+  useRef,
+  useEffect,
+} from 'react'
 import { frames, frameMs, headphones } from './brand'
 import { watchMotion } from './motion'
 import { themes } from './music'
@@ -209,6 +217,10 @@ export function sampleColors(image: HTMLImageElement, id: number) {
     accent: 'rgb(' + accent.join(',') + ')',
   }
 }
+export const CoverUrl = createContext(
+  (id: number) => '/api/tracks/' + id + '/cover',
+)
+
 export const Artwork = memo(function Artwork({
   t,
   small = false,
@@ -217,13 +229,14 @@ export const Artwork = memo(function Artwork({
   small?: boolean
 }) {
   const [missing, setMissing] = useState<number>()
+  const url = useContext(CoverUrl)
   if (t.remote && missing !== t.remote.id)
     return (
       <img
         alt=""
         className="art"
         loading={small ? 'lazy' : 'eager'}
-        src={'/api/tracks/' + t.remote.id + '/cover'}
+        src={url(t.remote.id)}
         onError={() => setMissing(t.remote!.id)}
       />
     )

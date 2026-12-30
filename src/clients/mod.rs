@@ -12,7 +12,7 @@ use axum::{
     Extension, Json, Router,
     extract::{Path, State},
     http::StatusCode,
-    routing::get,
+    routing::{get, post},
 };
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,11 @@ pub fn routes() -> Router<App> {
         .route(
             "/rest/{method}",
             get(subsonic::handle).post(subsonic::handle),
+        )
+        // Only the queue checkpoint needs more than the normal 4 KiB form limit.
+        .route(
+            "/rest/surkoDesktop.view",
+            post(subsonic::desktop).layer(axum::extract::DefaultBodyLimit::max(96 * 1024)),
         )
         .route("/addon/{id}/{key}/manifest.json", get(addon::manifest))
         .route("/addon/{id}/{key}/search", get(addon::search))

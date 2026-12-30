@@ -10,7 +10,11 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.5.0
+## Surko Web 1.5.1
+
+### Inicio y letras en Windows
+
+Surko Desktop 1.1.0 comparte el mix diario, la actividad y el punto de escucha de tu cuenta con la web. Actualiza el contenedor a 1.5.1 y conserva tu dispositivo Subsonic. El modo automático de letras busca primero archivos locales. Activa la búsqueda en línea en Windows si quieres que tu servidor consulte LyricsPlus y LRCLIB.
 
 ### Biblioteca, cola y rendimiento
 
@@ -122,7 +126,7 @@ Escribe junto al logo de Surko para buscar canciones, álbumes o artistas. En [*
 
 **Inicio** muestra **Las más reproducidas**, **Reproducidas recientemente** y los álbumes **Recién añadidos**. Las dos primeras secciones incluyen hasta seis canciones distintas por cuenta. Pulsa una canción para reproducirla desde esa selección.
 
-**Tu experiencia musical** muestra los minutos escuchados en la web, el total de reproducciones y la canción, el artista y el álbum con más reproducciones. En pantallas pequeñas el botón se llama **Experiencia**. Se suman las reproducciones de cada artista y las de cada álbum según su título y artista del álbum. En caso de empate se prioriza la escucha más reciente. La portada de un grupo corresponde a la última pista escuchada de ese grupo.
+**Tu experiencia musical** muestra los minutos escuchados en la web y Surko Desktop 1.1 o posterior, el total de reproducciones y la canción, el artista y el álbum con más reproducciones. En pantallas pequeñas el botón se llama **Experiencia**. Se suman las reproducciones de cada artista y las de cada álbum según su título y artista del álbum. En caso de empate se prioriza la escucha más reciente. La portada de un grupo corresponde a la última pista escuchada de ese grupo.
 
 [Inicio](docs/inicio.png) · [Tu experiencia musical](docs/experiencia.png) · [Experiencia en móvil](docs/experiencia-movil.png). Las capturas utilizan una biblioteca de prueba y cifras simuladas.
 
@@ -153,7 +157,7 @@ En **Biblioteca → Listas** aparecen cuatro selecciones por cuenta. Se calculan
 
 Desde la 0.8.0 Surko recuerda las fechas de primera y última escucha por pista y cuenta. La 0.9.0 conserva esas fechas para los temas recientes e inicia los contadores de tiempo y reproducciones en cero. Los totales se guardan en la base de datos local y se acumulan sin límite de periodo.
 
-El tiempo mide la reproducción web efectiva, incluidas las escuchas parciales. Excluye pausas, saltos y esperas por carga, y el fundido cuenta una sola vez. Se envía en intervalos de unos 15 segundos y al pausar o cambiar de pista. Si se pierde la conexión puede perderse el último intervalo. Los avisos Subsonic suman reproducciones, pero no indican minutos escuchados.
+El tiempo mide la reproducción efectiva en la web y Surko Desktop 1.1 o posterior, incluidas las escuchas parciales. Excluye pausas, saltos y esperas por carga, y el fundido cuenta una sola vez. Se envía en intervalos de unos 15 segundos y al pausar o cambiar de pista. Si se pierde la conexión puede perderse el último intervalo. Los avisos Subsonic suman reproducciones, pero no indican minutos escuchados.
 
 La web cuenta una escucha tras reproducir 30 segundos o la mitad del tema, lo que ocurra primero. Los saltos no suman tiempo. Los clientes Subsonic pueden enviar escuchas mediante `scrobble`. Las descargas y solicitudes de audio por sí solas no cuentan.
 
@@ -190,6 +194,8 @@ Esta variante requiere HTTPS y rechaza las redirecciones y las páginas HTML de 
 [Ver el formulario de conexión](docs/dispositivo.png)
 
 **Alcance de la API.** Surko ofrece un subconjunto de Subsonic 1.16.1, con las extensiones OpenSubsonic `formPost`, `apiKeyAuthentication` y `songLyrics` v1. Admite GET y POST de formulario, JSON y XML, métodos con o sin `.view`, autenticación por clave API o por token y sal, y la opción heredada de contraseña. Permite buscar y recorrer el catálogo por páginas, consultar favoritos y listas, obtener portadas, reproducir y descargar originales. Las listas y los favoritos se modifican desde la web. El mix diario se ofrece como `smart-daily` en `getPlaylists` y `getPlaylist`. Con un ID de canción, `getSimilarSongs2` devuelve coincidencias de género o artista. `getLyricsBySongId` entrega las letras locales por línea sin consultar proveedores externos. Cada app decide qué funciones usa. La integración Navidrome de ReChord Navi 1.21.1 consulta el catálogo y el audio. En la integración revisada no se encontraron solicitudes de letras, listas ni registro de escuchas a Surko.
+
+**Extensión para Desktop.** Con `c=SurkoDesktop`, el ping autenticado anuncia `surkoDesktop: 1`. El formulario POST a `/rest/surkoDesktop.view` admite las acciones `activity`, `elapsed`, `resume`, `save` y `lyrics`. Cada dispositivo Subsonic autorizado puede consultar la actividad de su cuenta, registrar minutos y guardar o recuperar su cola. Las consultas de letras usan el ID de una pista de la biblioteca y una fuente concreta. Solo se contacta con un proveedor externo cuando el cliente lo pide expresamente. El cliente de Windows requiere activar esa opción. Revoca los dispositivos que ya no uses.
 
 **ReChord con fuentes de complemento.** Si tu versión solo ofrece añadir una URL de fuente, elige **ReChord · URL de complemento** y usa una dirección HTTPS válida. Copia la URL privada en **Fuentes**. El complemento permite buscar y reproducir. Sus enlaces de audio y portada duran seis horas. El manifiesto contiene una credencial permanente hasta que la revoques.
 
@@ -228,7 +234,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.5.0 .
+docker build -t surko:1.5.1 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.

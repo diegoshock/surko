@@ -170,6 +170,70 @@ pub async fn handle(
     result.unwrap_or_else(|err| envelope(Err(err), json_format))
 }
 
+// An opt-in, POST-only extension. Reuse the web queries and validation, but
+// derive the account exclusively from the authenticated Subsonic device.
+pub async fn desktop(State(app): State<App>, body: Bytes) -> Response {
+    let mut params: Params = url::form_urlencoded::parse(&body).into_owned().collect();
+    envelope(desktop_query(app, &mut params).await, true)
+}
+
+async fn desktop_query(app: App, params: &mut Params) -> Result<Value> {
+    use crate::{activity, online, resume};
+    let owner = authenticate(&app, params).await?;
+    if params.contains_key("owner") {
+        return Err(Fault::Forbidden);
+    }
+    let output = match required(params, "action")? {
+        "activity" => {
+            json!({"activity":activity::read(app,owner).await.map_err(|_| Fault::Internal)?})
+        }
+        "elapsed" => {
+            let ms = required(params, "milliseconds")?
+                .parse()
+                .map_err(|_| Fault::Invalid)?;
+            activity::add_time(app, owner, ms)
+                .await
+                .map_err(|_| Fault::Invalid)?;
+            json!({})
+        }
+        "resume" => {
+            let full = text(params, "full") == "true";
+            json!({"resume":resume::fetch(app,owner,full).await.map_err(|_|Fault::Internal)?})
+        }
+        "save" => {
+            let point =
+                serde_json::from_str(required(params, "snapshot")?).map_err(|_| Fault::Invalid)?;
+            let status = resume::write(app, owner, point)
+                .await
+                .map_err(|_| Fault::Invalid)?;
+            json!({"saved":status==StatusCode::NO_CONTENT})
+        }
+        "lyrics" => {
+            let id = track_id(params)?;
+            let source = required(params, "source")?;
+            let lyrics = match source {
+                "local" => crate::blocking(move || app.library.lyrics(id))
+                    .await
+                    .map_err(|_| Fault::NotFound)?,
+                "lyricsplus" | "lrclib" => {
+                    let provider = if source == "lyricsplus" {
+                        online::Provider::LyricsPlus
+                    } else {
+                        online::Provider::Lrclib
+                    };
+                    online::lookup(State(app), Path((id, provider)))
+                        .await
+                        .map_err(|_| Fault::Internal)?
+                }
+                _ => return Err(Fault::Invalid),
+            };
+            json!({"lyrics":lyrics})
+        }
+        _ => return Err(Fault::Unsupported),
+    };
+    Ok(output)
+}
+
 #[derive(Default)]
 struct Scrobbles {
     ids: Vec<String>,
@@ -306,6 +370,7 @@ fn directories(mut albums: Vec<Value>) -> Vec<Value> {
 fn query(db: &Connection, owner: i64, method: &str, p: &Params) -> Result<Value> {
     let user = text(p, "u");
     let result = match method {
+        "ping" if text(p, "c") == "SurkoDesktop" => json!({"surkoDesktop":1}),
         "ping" => json!({}),
         "getOpenSubsonicExtensions" => {
             json!({"openSubsonicExtensions":[{"name":"formPost","versions":[1]},{"name":"songLyrics","versions":[1]},{"name":"apiKeyAuthentication","versions":[1]}]})

@@ -27,6 +27,7 @@ import {
   type Destination,
   type SongList,
 } from './discovery'
+import { Feature } from './home-cards'
 import { Resume } from './resume'
 import { EditList } from './edit-list'
 import { Refine, defaults } from './refine'
@@ -258,28 +259,14 @@ export function Home({
         <Resume p={p} openQueue={openQueue} revision={scan.info?.revision} />
       )}
       {feature ? (
-        <button className="feature" onClick={() => play(feature)}>
+        <Feature
+          title={current ? feature.title : feature.album}
+          artist={feature.artist}
+          playing={current ? p.playing : undefined}
+          onPlay={() => play(feature)}
+        >
           <Artwork t={feature} />
-          <div>
-            <span>
-              {current
-                ? p.playing
-                  ? 'Ahora suena'
-                  : 'Seguir escuchando'
-                : 'Último álbum añadido'}
-            </span>
-            <strong>{current ? feature.title : feature.album}</strong>
-            <p>{feature.artist}</p>
-            <span className="action">
-              <Play fill="currentColor" />
-              {current
-                ? p.playing
-                  ? 'Ver reproductor'
-                  : 'Continuar'
-                : 'Reproducir'}
-            </span>
-          </div>
-        </button>
+        </Feature>
       ) : (
         <div className="empty">
           <Disc3 />

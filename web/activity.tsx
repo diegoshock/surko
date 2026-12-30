@@ -13,7 +13,7 @@ import { Artwork } from './art'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 
 type Entry = { track: Row; plays: number; last_play: number }
-type Summary = {
+export type Summary = {
   milliseconds: number
   plays: number
   top: Entry[]
@@ -21,7 +21,13 @@ type Summary = {
   artist: Entry | null
   album: Entry | null
 }
-type Props = { p: StreamPlayer; now: () => void; revision?: number }
+type Props = {
+  p: Pick<StreamPlayer, 'flushTime' | 'queue'> & {
+    activity?: (signal: AbortSignal) => Promise<Summary>
+  }
+  now: () => void
+  revision?: number
+}
 const count = (n: number) => n.toLocaleString('es-ES')
 const plays = (n: number) =>
   n === 1 ? '1 reproducción' : count(n) + ' reproducciones'
@@ -42,8 +48,10 @@ function useActivity({ p, now, revision }: Props) {
       ac?.abort()
       ac = new AbortController()
       const { signal } = ac
-      api('activity', { signal })
-        .then((r) => r.json())
+      const activity = p.activity
+        ? p.activity(signal)
+        : api('activity', { signal }).then((r) => r.json())
+      activity
         .then((result) => {
           if (!signal.aborted) {
             show(result)
@@ -245,9 +253,10 @@ export function Experience(props: Props & { library: () => void }) {
           )}
           <p className="experience-note">
             Totales de tu cuenta desde la versión 0.9. Los minutos miden el
-            tiempo de escucha en la web. Cada canción cuenta tras 30 segundos o
-            la mitad de su duración, lo que ocurra primero. Los clientes
-            Subsonic que envían escuchas también suman reproducciones.
+            tiempo de escucha en la web y en Surko Desktop 1.1 o posterior. Cada
+            canción cuenta tras 30 segundos o la mitad de su duración, lo que
+            ocurra primero. Los clientes Subsonic que envían escuchas también
+            suman reproducciones.
           </p>
         </>
       )}

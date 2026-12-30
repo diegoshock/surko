@@ -1,16 +1,9 @@
 import { useEffect, useState } from 'react'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 import type { Track } from './music'
+import { MixBanner } from './home-cards'
 import { Artwork } from './art'
-import {
-  Play,
-  Sun,
-  Compass,
-  History,
-  Star,
-  Tags,
-  ChevronRight,
-} from 'lucide-react'
+import { Sun, Compass, History, Star, Tags, ChevronRight } from 'lucide-react'
 
 export const smartLists = {
   daily: {
@@ -127,39 +120,22 @@ export function DailyMix({
     }
   }, [revision])
   if (!tracks.length) return null
-  const artists = [...new Set(tracks.map((t) => t.artist))]
   const art = [
     ...new Map(
       tracks.map((t) => [JSON.stringify([t.album, t.remote?.album_artist]), t]),
     ).values(),
   ]
   return (
-    <button
-      className="daily-banner"
-      aria-label="Reproducir tu mix diario"
-      onClick={() => {
+    <MixBanner
+      tracks={tracks}
+      onPlay={() => {
         p.queue(tracks, 0, smartLists.daily.title)
         openQueue()
       }}
     >
-      <span className="daily-art" aria-hidden="true">
-        {art.slice(0, art.length >= 4 ? 4 : 1).map((t) => (
-          <Artwork key={t.remote!.id} t={t} small />
-        ))}
-      </span>
-      <span className="daily-text">
-        <strong>{smartLists.daily.title}</strong>
-        <span>
-          {artists.slice(0, 3).join(' · ')}
-          {artists.length > 3 ? ' y más' : ''}
-        </span>
-      </span>
-      <span className="daily-count">
-        {tracks.length === 1 ? '1 canción' : tracks.length + ' canciones'}
-      </span>
-      <span className="daily-play">
-        <Play fill="currentColor" />
-      </span>
-    </button>
+      {art.slice(0, art.length >= 4 ? 4 : 1).map((t) => (
+        <Artwork key={t.remote!.id} t={t} small />
+      ))}
+    </MixBanner>
   )
 }

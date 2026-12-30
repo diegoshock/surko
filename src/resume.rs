@@ -1,4 +1,4 @@
-// One private web playback checkpoint per account. A page may claim it on
+// One private playback checkpoint per account. A page may claim it on
 // deliberate playback, but an old page's timer or unload must not reclaim it.
 use crate::{App, HttpResult, access::User, blocking, library::Track};
 use axum::{
@@ -13,6 +13,11 @@ use std::collections::HashSet;
 #[derive(Deserialize)]
 pub struct Save {
     owner: i64,
+    #[serde(flatten)]
+    point: Snapshot,
+}
+#[derive(Deserialize)]
+pub(crate) struct Snapshot {
     writer: String,
     sequence: i64,
     claim: bool,
@@ -32,6 +37,10 @@ pub async fn save(
     if input.owner != user.id {
         return Err(StatusCode::FORBIDDEN);
     }
+    write(app, user.id, input.point).await
+}
+
+pub(crate) async fn write(app: App, owner: i64, input: Snapshot) -> HttpResult<StatusCode> {
     if !(1..=crate::library::QUEUE_LIMIT).contains(&input.ids.len())
         || input.index >= input.ids.len()
         || input.ids.iter().any(|&id| id <= 0)
@@ -59,7 +68,7 @@ pub async fn save(
              WHERE (writer=excluded.writer AND sequence<excluded.sequence)
                 OR (writer<>excluded.writer AND ?8)",
             params![
-                user.id, input.writer, input.sequence, ids, input.index,
+                owner, input.writer, input.sequence, ids, input.index,
                 input.position_ms, input.source, input.claim,
             ],
         )?;
@@ -99,10 +108,14 @@ pub async fn load(
     if query.owner != user.id {
         return Err(StatusCode::FORBIDDEN);
     }
+    fetch(app, user.id, query.full).await.map(Json)
+}
+
+pub(crate) async fn fetch(app: App, owner: i64, full: bool) -> HttpResult<Option<Saved>> {
     blocking(move || {
         let mut db = app.library.connect()?;
         let tx = db.transaction()?;
-        Ok(Json(read(&tx, user.id, query.full)?))
+        read(&tx, owner, full)
     })
     .await
 }
