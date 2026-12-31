@@ -49,11 +49,14 @@ async function run(browser) {
       },
     })
   })
-  await page.route('**/portrait?fallback=true', async (route) => {
-    portraits++
-    await new Promise((resolve) => setTimeout(resolve, 220))
-    await route.continue()
-  })
+  await page.route(
+    '**/portrait?fallback=true&size=384&rev=*',
+    async (route) => {
+      portraits++
+      await new Promise((resolve) => setTimeout(resolve, 220))
+      await route.continue()
+    },
+  )
   await page.goto(process.env.SURKO_URL || 'http://127.0.0.1:4690')
   await page.getByLabel('Usuario', { exact: true }).fill('admin')
   await page
@@ -77,6 +80,7 @@ async function run(browser) {
   await button('Radio de artista').waitFor()
   await page.waitForTimeout(550)
   assert.equal(bios, 0)
+  assert.ok(portraits > 0)
   const requests = portraits
   await click('Volver')
   await target.waitFor()

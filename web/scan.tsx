@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { api } from './stream'
 
@@ -16,11 +16,15 @@ interface Status {
 // Keep the profile, home and catalog on the same scan, even if the dialog closes.
 export function useLibraryScan(active: boolean) {
   const [info, update] = useState<Status>()
+  // Do not reload artwork during the initial poll or while a rescan is running.
+  const previous = useRef<number>()
+  const [artRevision, refreshArt] = useState(0)
   const [starting, start] = useState(false)
+  const watch = active || !!info?.busy
   const [error, notify] = useState('')
   const [startError, report] = useState('')
   useEffect(() => {
-    if (!active || starting) return
+    if (!watch || starting) return
     const ac = new AbortController()
     const { signal } = ac
     let timer: number
@@ -29,6 +33,12 @@ export function useLibraryScan(active: boolean) {
       try {
         const status: Status = await (await api('status', { signal })).json()
         if (signal.aborted) return
+        if (
+          previous.current !== undefined &&
+          previous.current !== status.revision
+        )
+          refreshArt((value) => value + 1)
+        previous.current = status.revision
         update(status)
         notify('')
         if (status.busy) delay = 1200
@@ -44,7 +54,7 @@ export function useLibraryScan(active: boolean) {
       ac.abort()
       clearTimeout(timer)
     }
-  }, [active, starting])
+  }, [watch, starting])
   const busy = starting || !!info?.busy
   async function rescan() {
     if (busy) return
@@ -62,11 +72,13 @@ export function useLibraryScan(active: boolean) {
         return
       }
     }
-    update(undefined)
+    // Keep polling if the profile closes before the scan finishes in the player.
+    update((last) => last && { ...last, busy: true })
     start(false)
   }
   return {
     info,
+    artRevision,
     busy: busy || (!info && !error && active),
     error: startError || error,
     rescan,

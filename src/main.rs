@@ -8,6 +8,7 @@ mod mixes;
 mod online;
 mod resume;
 mod smart;
+mod thumbnail;
 use access::{Access, User};
 use anyhow::{Context, ensure};
 use axum::{
@@ -31,6 +32,7 @@ use tokio_util::io::ReaderStream;
 struct App {
     library: Library,
     encoder: Arc<delivery::Encoder>,
+    thumbnails: Arc<thumbnail::Cache>,
     access: Arc<Access>,
     resolver: Arc<online::Resolver>,
 }
@@ -125,10 +127,7 @@ async fn lyrics(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Strin
     blocking(move || app.library.lyrics(id)).await
 }
 async fn cover(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Response> {
-    match blocking(move || app.library.cover(id)).await? {
-        Some((mime, data)) => Ok(([(header::CONTENT_TYPE, mime)], data).into_response()),
-        None => Ok(StatusCode::NO_CONTENT.into_response()),
-    }
+    thumbnail::cover(State(app), Path(id), Query(Default::default())).await
 }
 
 #[derive(serde::Deserialize)]
@@ -136,14 +135,27 @@ struct Quality {
     kbps: Option<u16>,
 }
 
+#[derive(serde::Serialize)]
+struct Report {
+    #[serde(flatten)]
+    audio: delivery::Metrics,
+    thumbnails: thumbnail::Metrics,
+}
+
 async fn metrics(
     Extension(user): Extension<User>,
     State(app): State<App>,
-) -> HttpResult<Json<delivery::Metrics>> {
+) -> HttpResult<Json<Report>> {
     if !user.admin {
         return Err(StatusCode::FORBIDDEN);
     }
-    blocking(move || Ok(Json(app.encoder.metrics()))).await
+    blocking(move || {
+        Ok(Json(Report {
+            audio: app.encoder.metrics(),
+            thumbnails: app.thumbnails.metrics(),
+        }))
+    })
+    .await
 }
 
 async fn prepare_mp3(
@@ -268,6 +280,7 @@ async fn main() -> anyhow::Result<()> {
     let app = App {
         library: library.clone(),
         encoder: Arc::default(),
+        thumbnails: Arc::default(),
         resolver: Arc::new(online::Resolver::new()?),
         access,
     };
@@ -307,8 +320,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/artist", get(discovery::profile))
         .route("/artist/info", post(online::artist_info))
         .route("/artist/radio", get(discovery::radio))
-        .route("/tracks/{id}/portrait", get(discovery::portrait))
-        .route("/tracks/{id}/cover", get(cover))
+        .route("/tracks/{id}/portrait", get(thumbnail::portrait))
+        .route("/tracks/{id}/cover", get(thumbnail::cover))
         .route("/logout", post(access::logout))
         .route_layer(middleware::from_fn_with_state(
             app.clone(),

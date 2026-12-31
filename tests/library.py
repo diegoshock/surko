@@ -50,7 +50,7 @@ def scan(trigger=True):
         time.sleep(.05)
     raise AssertionError("Scan timeout")
 
-for path in ["tracks","tracks/1/audio","tracks/1/audio?kbps=96","tracks/1/cover","tracks/1/lyrics","status","metrics","facets"]:
+for path in ["tracks","tracks/1/cover?size=96","tracks/1/portrait?size=384","tracks/1/audio","tracks/1/audio?kbps=96","tracks/1/cover","tracks/1/lyrics","status","metrics","facets"]:
     request("GET",path,401)
 request("POST","scan",401)
 request("POST","tracks/1/prepare?kbps=96",401)
@@ -149,6 +149,74 @@ with tempfile.TemporaryDirectory(dir=music) as folder:
     request("GET",route,204)
 scan()
 request("GET","artist?name=Duo",404)
+# Multiple tracks can share a cover, and a new sidecar need not change the audio.
+def fixture_image(output, shape):
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+                    f"testsrc2=size={shape}:rate=1", "-frames:v", "1", "-threads", "1",
+                    str(output)], check=True)
+
+def dimensions(data):
+    return subprocess.check_output(["ffprobe", "-loglevel", "error", "-show_entries",
+                                    "stream=width,height", "-of", "csv=s=x:p=0", "-"],
+                                   input=data).strip()
+
+with tempfile.TemporaryDirectory(dir=music) as folder:
+    album = Path(folder)
+    (album/"one.flac").hardlink_to(file)
+    (album/"two.flac").hardlink_to(file)
+    art = album/"cover.jpg"
+    fixture_image(art, "1200x800")
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(file), "-i", str(art),
+                    "-map", "0:a", "-map", "1:v", "-c", "copy", "-metadata", "title=Embedded test", "-disposition:v", "attached_pic",
+                    str(album/"embedded.flac")], check=True)
+    existing = {t["id"] for t in get("tracks")["items"]}
+    scan()
+    ids = [t["id"] for t in get("tracks")["items"] if t["id"] not in existing]
+    assert len(ids) == 3
+    routes = [f"tracks/{i}/cover" for i in ids]
+    first = routes[0]
+    for bad in ["0", "128", "999999", "oops"]:
+        request("GET", first+"?size="+bad, 400)
+    before = get("metrics")["thumbnails"]
+    data = art.read_bytes()
+    assert request("GET", first)[1] == data
+    for route in routes:
+        h, thumb = request("GET", route+"?size=96")
+        assert h["Cache-Control"] == "private, no-store"
+        assert h["Content-Type"] == "image/jpeg" and dimensions(thumb) == b"96x64"
+        assert len(thumb) < len(data)
+    stats = get("metrics")["thumbnails"]
+    assert stats["generated"] == before["generated"] + 1 and stats["hits"] == before["hits"] + 2
+    assert stats["original_bytes"] == before["original_bytes"] + len(data)*3
+    assert stats["served_bytes"] == before["served_bytes"] + len(thumb)*3
+    assert dimensions(request("GET", first+"?size=384")[1]) == b"384x256"
+    photo = album/"artist.webp"
+    portrait = f"tracks/{ids[0]}/portrait?fallback=true&size=96"
+    assert request("GET", portrait)[1] == thumb
+    fixture_image(photo, "600x800")
+    assert dimensions(request("GET", portrait)[1]) == b"72x96"
+    photo.unlink()
+    photo.symlink_to(art)
+    assert request("GET", portrait)[1] == thumb
+    photo.unlink()
+    replacement = album/"replacement.jpg"
+    fixture_image(replacement, "800x1200")
+    replacement.replace(art)
+    assert scan()["updated"] == 0
+    assert dimensions(request("GET", first+"?size=96")[1]) == b"64x96"
+    art.write_bytes(b"\xff\xd8\xffbroken")
+    request("GET", first+"?size=96", 204)
+    assert get("metrics")["thumbnails"]["failures"] == before["failures"] + 1
+    art.unlink()
+    art.symlink_to(album/"one.flac")
+    scan()
+    embedded = get("tracks?q=Embedded%20test")["items"][0]["id"]
+    assert request("GET", f"tracks/{embedded}/cover")[1] == data
+    assert request("GET", f"tracks/{embedded}/cover?size=96")[1] == thumb
+    for i in ids:
+        if i != embedded:
+            request("GET", f"tracks/{i}/cover?size=96", 204)
+scan()
 # Make changes only to a new fixture in this disposable test directory.
 extra = music / "temporary.flac"
 with extra.open("xb") as writer:

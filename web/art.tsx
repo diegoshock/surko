@@ -217,27 +217,39 @@ export function sampleColors(image: HTMLImageElement, id: number) {
     accent: 'rgb(' + accent.join(',') + ')',
   }
 }
+export const ArtRevision = createContext(0)
 export const CoverUrl = createContext(
-  (id: number) => '/api/tracks/' + id + '/cover',
+  (id: number, size: 96 | 384 | undefined, revision: number) =>
+    '/api/tracks/' +
+    id +
+    '/cover?' +
+    (size ? 'size=' + size + '&' : '') +
+    'rev=' +
+    revision,
 )
 
 export const Artwork = memo(function Artwork({
   t,
   small = false,
+  size = 96,
 }: {
   t: { art: number; remote?: { id: number } }
   small?: boolean
+  size?: 96 | 384
 }) {
-  const [missing, setMissing] = useState<number>()
+  const [missing, setMissing] = useState<string>()
   const url = useContext(CoverUrl)
-  if (t.remote && missing !== t.remote.id)
+  const revision = useContext(ArtRevision)
+  const src = t.remote && url(t.remote.id, small ? size : undefined, revision)
+  if (src && missing !== src)
     return (
       <img
         alt=""
         className="art"
         loading={small ? 'lazy' : 'eager'}
-        src={url(t.remote.id)}
-        onError={() => setMissing(t.remote!.id)}
+        decoding="async"
+        src={src}
+        onError={() => setMissing(src)}
       />
     )
   return <Cover art={t.art} small={small} />

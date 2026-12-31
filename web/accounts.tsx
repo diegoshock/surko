@@ -779,7 +779,7 @@ export function Profile({
                   <Activity />
                   <span>
                     <b>Rendimiento</b>
-                    <small>CPU, memoria y caché de audio</small>
+                    <small>CPU, memoria, carátulas y audio</small>
                   </span>
                   <ChevronRight />
                 </button>

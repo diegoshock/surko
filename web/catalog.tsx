@@ -308,7 +308,7 @@ export function Home({
                 key={i}
                 onClick={() => (t.remote ? explore(albumPage(t)) : play(t))}
               >
-                <Artwork t={t} small />
+                <Artwork t={t} small size={384} />
                 <b>{t.album}</b>
                 <p>{t.remote?.album_artist || t.artist}</p>
               </button>
@@ -976,7 +976,7 @@ export function Catalog({
                         {view === 'artists' ? (
                           <Portrait track={song} name={song.artist} />
                         ) : (
-                          <Artwork t={song} small />
+                          <Artwork t={song} small size={384} />
                         )}
                         <b>{view === 'artists' ? song.artist : song.album}</b>
                         {view === 'albums' && (

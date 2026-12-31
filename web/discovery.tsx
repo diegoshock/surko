@@ -1,6 +1,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useContext,
   useRef,
   useState,
   type ReactNode,
@@ -14,7 +15,7 @@ import {
   Radio,
   Shuffle,
 } from 'lucide-react'
-import { Artwork, Cover } from './art'
+import { Artwork, Cover, ArtRevision } from './art'
 import { api, fromRow, type Row, type StreamPlayer } from './stream'
 import type { Track } from './music'
 
@@ -136,28 +137,33 @@ export function Portrait({
   name: string
   photo?: string
 }) {
-  const [ready, show] = useState(false)
-  const [missing, fail] = useState(false)
+  const [ready, show] = useState<string>()
+  const [missing, fail] = useState<string>()
+  const revision = useContext(ArtRevision)
   const url =
     '/api/tracks/' +
     track.remote!.id +
-    (track.remote!.album_artist === name ? '/portrait?fallback=true' : '/cover')
+    (track.remote!.album_artist === name
+      ? '/portrait?fallback=true&'
+      : '/cover?') +
+    'size=384&rev=' +
+    revision
   return (
     <span className="art portrait" aria-hidden="true">
       <span className="portrait-initial">
         {name.trim().slice(0, 1).toUpperCase()}
       </span>
-      {missing ? (
+      {missing === url ? (
         <Cover art={track.art} small />
       ) : (
         <img
-          className={ready ? 'loaded' : ''}
+          className={ready === url ? 'loaded' : ''}
           alt=""
           loading="lazy"
           decoding="async"
           src={url}
-          onLoad={() => show(true)}
-          onError={() => fail(true)}
+          onLoad={() => show(url)}
+          onError={() => fail(url)}
         />
       )}
       {photo && (
@@ -315,7 +321,7 @@ export function Discovery({
       <section className={'detail-hero detail-' + dest.kind}>
         {hero && (
           <div className="detail-sky" aria-hidden="true">
-            <Artwork t={hero} small />
+            <Artwork t={hero} small size={384} />
           </div>
         )}
         <div className="detail-art">
@@ -501,7 +507,7 @@ export function Discovery({
                         key={track.id}
                         onClick={() => explore(albumPage(t))}
                       >
-                        <Artwork t={t} small />
+                        <Artwork t={t} small size={384} />
                         <b>{track.album}</b>
                         <p>
                           {[

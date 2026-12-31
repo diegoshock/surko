@@ -52,7 +52,7 @@ import {
 } from 'lucide-react'
 import { Equalizer } from './equalizer'
 import { AccessGate, Profile, useAccount } from './accounts'
-import { Mark, Artwork } from './art'
+import { Mark, Artwork, ArtRevision } from './art'
 import { PlayerArt, usePlayerArt, type PlayerFrames } from './player-art'
 import { useLibraryScan } from './scan'
 import { Experience } from './activity'
@@ -856,7 +856,7 @@ function App() {
     }
   }, [])
   const { current, glass, picker } = useTheme()
-  const { frames, finishCover } = usePlayerArt(p.track)
+  const { frames, finishCover } = usePlayerArt(p.track, scan.artRevision)
   const artwork = frames[frames.length - 1]
   const [base, shade] = themes[artwork.art]
   const accent = current.accent || artwork.colors?.accent || base
@@ -928,7 +928,7 @@ function App() {
     if (p.volume) recentVolume.current = p.volume
     p.setVolume(p.volume ? 0 : recentVolume.current)
   }
-  return (
+  const content = (
     <div
       className={
         'app ' +
@@ -1554,6 +1554,11 @@ function App() {
         )}
       </dialog>
     </div>
+  )
+  return (
+    <ArtRevision.Provider value={scan.artRevision}>
+      {content}
+    </ArtRevision.Provider>
   )
 }
 installFavicon()

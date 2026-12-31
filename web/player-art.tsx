@@ -5,6 +5,7 @@ import { api } from './stream'
 
 type Frame = {
   key: string
+  revision?: number
   art: number
   url?: string
   colors?: ReturnType<typeof sampleColors>
@@ -35,17 +36,18 @@ async function prepareCover(id: number, signal: AbortSignal) {
   return { url, colors }
 }
 
-export function usePlayerArt(track: Track) {
+export function usePlayerArt(track: Track, revision: number) {
   const id = track.remote?.id
   const art = track.art
   const key = id == null ? 'art-' + art : 'track-' + id
   const [frames, setFrames] = useState<Frame[]>(() => [
-    { key: 'art-' + art, art },
+    { key: 'art-' + art, art, revision },
   ])
   const displayed = useRef(frames)
 
   useEffect(() => {
-    if (displayed.current.at(-1)?.key === key) return
+    const current = displayed.current.at(-1)
+    if (current?.key === key && (!id || current.revision === revision)) return
     const controller = new AbortController()
     let cancelled = false
     const timeout = window.setTimeout(() => controller.abort(), 10000)
@@ -59,7 +61,7 @@ export function usePlayerArt(track: Track) {
         if (cover) URL.revokeObjectURL(cover.url)
         return
       }
-      const next = { key, art, ...cover }
+      const next = { key, art, revision, ...cover }
       const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
       setFrames((old) => (reduce ? [next] : [old[old.length - 1], next]))
     }
@@ -69,7 +71,7 @@ export function usePlayerArt(track: Track) {
       controller.abort()
       window.clearTimeout(timeout)
     }
-  }, [key, id, art])
+  }, [key, id, art, revision])
 
   function retireOutgoing() {
     setFrames((current) =>
@@ -127,7 +129,11 @@ export const PlayerArt = memo(function PlayerArt({
   return (
     <span className="player-art" aria-hidden="true">
       {frames.map((frame) => (
-        <span className="cover-layer" key={frame.key} data-cover={frame.key}>
+        <span
+          className="cover-layer"
+          key={frame.key + ':' + (frame.revision ?? 0)}
+          data-cover={frame.key}
+        >
           {frame.url ? (
             <img alt="" className="art" src={frame.url} />
           ) : (

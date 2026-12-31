@@ -356,7 +356,13 @@ pub async fn artist_info(
             )
             .optional()?
             .ok_or_else(|| anyhow::anyhow!("Artista no disponible"))?;
-        Ok(main && lib.portrait(id)?.is_some())
+        Ok(main
+            && lib
+                .artwork(
+                    id,
+                    crate::library::ArtworkKind::Portrait { fallback: false },
+                )?
+                .is_some())
     })
     .await?;
     let _permit = app

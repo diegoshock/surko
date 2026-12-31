@@ -2,9 +2,7 @@
 use crate::{App, HttpResult, access::User, blocking, library::Track, mixes};
 use axum::{
     Extension, Json,
-    extract::{Path, Query, State},
-    http::{StatusCode, header},
-    response::{IntoResponse, Response},
+    extract::{Query, State},
 };
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -176,25 +174,4 @@ pub async fn radio(
             .collect::<rusqlite::Result<_>>()?;
         Ok(Json(tracks))
     }).await
-}
-
-#[derive(Deserialize)]
-pub struct PortraitOptions {
-    #[serde(default)]
-    fallback: bool,
-}
-pub async fn portrait(
-    State(app): State<App>,
-    Path(id): Path<i64>,
-    Query(opts): Query<PortraitOptions>,
-) -> HttpResult<Response> {
-    match blocking(move || match app.library.portrait(id)? {
-        None if opts.fallback => app.library.cover(id),
-        image => Ok(image),
-    })
-    .await?
-    {
-        Some((mime, data)) => Ok(([(header::CONTENT_TYPE, mime)], data).into_response()),
-        None => Ok(StatusCode::NO_CONTENT.into_response()),
-    }
 }

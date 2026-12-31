@@ -753,41 +753,31 @@ impl Library {
     }
     // Only fixed sidecar names relative to a catalog track. Never accept a
     // filesystem path from the client or traverse a symlink on the NAS.
-    pub fn portrait(&self, id: i64) -> Result<Option<(&'static str, Vec<u8>)>> {
-        let (path, _) = self.lookup(id)?;
-        for folder in path
-            .ancestors()
-            .skip(1)
-            .take(2)
-            .filter(|p| !p.as_os_str().is_empty())
-        {
-            for name in [
-                "artist.jpg",
-                "artist.png",
-                "artist.webp",
-                "artist.jpeg",
-                "Artist.jpg",
-            ] {
-                if let Some(photo) = self.image_file(&folder.join(name))? {
-                    return Ok(Some(photo));
+    pub fn artwork(&self, id: i64, kind: ArtworkKind) -> Result<Option<ArtworkFile>> {
+        let (path, embedded) = self.lookup(id)?;
+        if let ArtworkKind::Portrait { fallback } = kind {
+            for folder in path
+                .ancestors()
+                .skip(1)
+                .take(2)
+                .filter(|p| !p.as_os_str().is_empty())
+            {
+                for name in [
+                    "artist.jpg",
+                    "artist.png",
+                    "artist.webp",
+                    "artist.jpeg",
+                    "Artist.jpg",
+                ] {
+                    if let Some(photo) = self.image_file(&folder.join(name))? {
+                        return Ok(Some(photo));
+                    }
                 }
             }
+            if !fallback {
+                return Ok(None);
+            }
         }
-        Ok(None)
-    }
-
-    fn image_file(&self, path: &Path) -> Result<Option<(&'static str, Vec<u8>)>> {
-        use std::io::Read;
-        let Ok(file) = self.open(path) else {
-            return Ok(None);
-        };
-        let mut bytes = Vec::new();
-        file.take(8 * 1024 * 1024 + 1).read_to_end(&mut bytes)?;
-        Ok(image_type(&bytes).map(|kind| (kind, bytes)))
-    }
-
-    pub fn cover(&self, id: i64) -> Result<Option<(&'static str, Vec<u8>)>> {
-        let (path, embedded) = self.lookup(id)?;
         for name in [
             "cover.jpg",
             "folder.jpg",
@@ -803,14 +793,58 @@ impl Library {
             }
         }
         if embedded {
-            let audio = lofty::read_from(&mut self.open(&path)?)?;
-            if let Some(data) = picture(&audio)
-                && let Some(kind) = image_type(data)
-            {
-                return Ok(Some((kind, data.to_vec())));
-            }
+            return Ok(Some(ArtworkFile {
+                file: self.open(&path)?,
+                embedded: true,
+            }));
         }
         Ok(None)
+    }
+
+    fn image_file(&self, path: &Path) -> Result<Option<ArtworkFile>> {
+        use std::os::unix::fs::FileExt;
+        let Ok(file) = self.open(path) else {
+            return Ok(None);
+        };
+        // Check only the signature until we know if the thumbnail is cached.
+        let mut header = [0; 12];
+        let n = file.read_at(&mut header, 0)?;
+        if file.metadata()?.len() > MAX_IMAGE_BYTES || image_type(&header[..n]).is_none() {
+            return Ok(None);
+        }
+        Ok(Some(ArtworkFile {
+            file,
+            embedded: false,
+        }))
+    }
+}
+
+const MAX_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
+
+pub enum ArtworkKind {
+    Cover,
+    Portrait { fallback: bool },
+}
+
+pub struct ArtworkFile {
+    pub file: File,
+    pub embedded: bool,
+}
+
+impl ArtworkFile {
+    pub fn read(mut self) -> Result<Option<(&'static str, Vec<u8>)>> {
+        use std::io::Read;
+        if self.embedded {
+            let audio = lofty::read_from(&mut self.file)?;
+            return Ok(
+                picture(&audio).and_then(|data| image_type(data).map(|kind| (kind, data.to_vec())))
+            );
+        }
+        let mut bytes = Vec::new();
+        self.file
+            .take(MAX_IMAGE_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        Ok(image_type(&bytes).map(|kind| (kind, bytes)))
     }
 }
 
@@ -850,7 +884,7 @@ fn replay_gain_tags() {
     assert_eq!(parse_peak("0"), None);
 }
 pub(crate) fn image_type(data: &[u8]) -> Option<&'static str> {
-    if data.len() > 8 * 1024 * 1024 {
+    if data.len() as u64 > MAX_IMAGE_BYTES {
         return None;
     }
     if data.starts_with(b"\xff\xd8\xff") {

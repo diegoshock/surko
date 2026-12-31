@@ -223,7 +223,7 @@ export function Experience(props: Props & { library: () => void }) {
                         title={'Reproducir ' + t.title}
                         onClick={() => play([entry], 0)}
                       >
-                        <Artwork t={fromRow(t)} small />
+                        <Artwork t={fromRow(t)} small size={384} />
                         <span>
                           <Play fill="currentColor" />
                         </span>

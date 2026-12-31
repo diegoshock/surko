@@ -14,11 +14,37 @@ type Report = {
   failures: number
   prepared: number
   elapsed_ms: number
+  thumbnails: {
+    bytes: number
+    entries: number
+    hits: number
+    generated: number
+    failures: number
+    original_bytes: number
+    served_bytes: number
+  }
 }
 const decimal = (n: number) =>
   n.toLocaleString('es-ES', { maximumFractionDigits: 2 })
 const cpu = (value: number | null) =>
   value === null ? 'Sin datos' : decimal(value) + ' s'
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1048576) return decimal(bytes / 1024) + ' KiB'
+  return decimal(bytes / 1048576) + ' MiB'
+}
+function Readings({ rows }: { rows: (string | number)[][] }) {
+  return (
+    <dl>
+      {rows.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
 export function PerformancePanel() {
   const [data, set] = useState<Report>()
   const [error, fail] = useState(false)
@@ -44,7 +70,9 @@ export function PerformancePanel() {
   if (error)
     return <p role="alert">No se pudo consultar el servidor. Reintentando…</p>
   if (!data) return <p>Consultando el servidor…</p>
-  const rows = [
+  const covers = data.thumbnails
+  const saved = covers.original_bytes - covers.served_bytes
+  const server = [
     [
       'Memoria de Surko',
       data.rss_kib === null
@@ -53,6 +81,24 @@ export function PerformancePanel() {
     ],
     ['CPU de Surko', cpu(data.cpu_seconds)],
     ['CPU de procesos finalizados', cpu(data.child_seconds)],
+  ]
+  const thumbnails = [
+    ['Transferencia de miniaturas', formatBytes(covers.served_bytes)],
+    [
+      saved >= 0 ? 'Transferencia ahorrada' : 'Transferencia adicional',
+      formatBytes(Math.abs(saved)) +
+        (covers.original_bytes
+          ? ' · ' +
+            decimal((Math.abs(saved) * 100) / covers.original_bytes) +
+            ' %'
+          : ''),
+    ],
+    ['Caché de imágenes', formatBytes(covers.bytes) + ' / 24 MiB'],
+    ['Miniaturas en caché', covers.entries],
+    ['Reutilizaciones', covers.hits],
+    ['Errores de imagen', covers.failures],
+  ]
+  const audio = [
     ['Conversor MP3', data.busy ? 'En uso' : 'Disponible'],
     [
       'Caché de audio',
@@ -72,14 +118,15 @@ export function PerformancePanel() {
   return (
     <div className="metrics">
       <p>Surko {data.version} · Actualización cada 5 s</p>
-      <dl>
-        {rows.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Readings rows={server} />
+      <h3>Carátulas</h3>
+      <Readings rows={thumbnails} />
+      <p>
+        El ahorro compara los bytes de las miniaturas con los originales para
+        las mismas solicitudes de la web.
+      </p>
+      <h3>Audio</h3>
+      <Readings rows={audio} />
       <p>
         La memoria corresponde al proceso de Surko. Los tiempos de CPU y los
         contadores se acumulan desde el arranque. La CPU de FFmpeg se suma al

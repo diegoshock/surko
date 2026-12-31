@@ -10,11 +10,21 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.5.1
+## Surko Web 1.6.0
+
+### Carátulas y rendimiento
+
+Las filas de canciones usan imágenes de hasta 96 px y las cuadrículas de álbumes y artistas, de hasta 384 px. Surko conserva la proporción y la transparencia. El reproductor, la ampliación y los clientes Subsonic conservan la portada original. Funciona con imágenes de carpeta y carátulas incrustadas en los archivos de música.
+
+- **Actualizar una imagen**. Reemplaza la portada o la foto y pulsa **Biblioteca → Escanear**. La web vuelve a solicitar las imágenes al terminar el escaneo, incluso si la canción sigue sonando.
+- **Medir la transferencia**. Abre [**Perfil → Rendimiento**](docs/rendimiento.png) como administrador. **Carátulas** compara el tamaño de cada miniatura entregada con el de su original. La estimación excluye audio, cabeceras y solicitudes de tamaño completo. Los contadores abarcan todas las cuentas desde el arranque.
+- **Consumo en el NAS**. Surko prepara las miniaturas de una en una al solicitarlas. Guarda en memoria hasta 1536 imágenes o 24 MiB de datos de imagen. La primera visita requiere CPU para reducir las portadas. Este límite de caché es independiente de la memoria temporal para decodificar y de la memoria total del proceso. La caché se vacía al reiniciar y no escribe en la biblioteca.
+- **Límites**. Se admiten JPEG, PNG y WebP de hasta 8 MiB. Para generar miniaturas se admiten hasta 8192 píxeles por lado, 20 megapíxeles y 96 MiB de píxeles decodificados. Si falla la conversión se usa la ilustración predeterminada y se registra el error en el panel.
+
 
 ### Inicio y letras en Windows
 
-Surko Desktop 1.1.0 comparte el mix diario, la actividad y el punto de escucha de tu cuenta con la web. Actualiza el contenedor a 1.5.1 y conserva tu dispositivo Subsonic. El modo automático de letras busca primero archivos locales. Activa la búsqueda en línea en Windows si quieres que tu servidor consulte LyricsPlus y LRCLIB.
+Surko Desktop 1.1.0 comparte el mix diario, la actividad y el punto de escucha de tu cuenta con la web. Usa el contenedor 1.5.1 o posterior y conserva tu dispositivo Subsonic. El modo automático de letras busca primero archivos locales. Activa la búsqueda en línea en Windows si quieres que tu servidor consulte LyricsPlus y LRCLIB.
 
 ### Biblioteca, cola y rendimiento
 
@@ -234,7 +244,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.5.1 .
+docker build -t surko:1.6.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -267,6 +277,7 @@ node tests/queue.cjs
 node tests/resume.cjs
 node tests/discovery.cjs
 node tests/artwork.cjs
+node tests/thumbnails.cjs
 node tests/smoke.cjs
 node tests/sound.cjs
 node tests/continuous.cjs
