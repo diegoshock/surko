@@ -1,13 +1,13 @@
 # Surko · Del reproductor al servidor musical
 
-Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). La 1.4 añade [desplazamiento automático, reproducción de todo el catálogo y calidad por conexión](README.md#biblioteca-y-calidad-por-conexión). La 1.5 incorpora [filtros, gestión de listas, cola con búsqueda, preparación de MP3 y métricas del servidor](README.md#biblioteca-cola-y-rendimiento). La 1.6 añade [miniaturas y medición de la transferencia de carátulas](README.md#carátulas-y-rendimiento). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
+Surko reúne el catálogo del NAS, la reproducción web y un subconjunto de Subsonic en un contenedor para Unraid. Desde la 1.1 puedes [retomar la cola web en otro navegador](README.md#continúa-donde-lo-dejaste) con la misma cuenta. La 1.2 incorpora [artistas, discografías, álbumes y radio](README.md#artistas-y-álbumes). La 1.3 añade [ReplayGain, ecualizador, reproducción continua y perfiles opcionales](README.md#audio-y-perfiles-en-la-13). La 1.4 añade [desplazamiento automático, reproducción de todo el catálogo y calidad por conexión](README.md#biblioteca-y-calidad-por-conexión). La 1.5 incorpora [filtros, gestión de listas, cola con búsqueda, preparación de MP3 y métricas del servidor](README.md#biblioteca-cola-y-rendimiento). La 1.6 añade [miniaturas y medición de la transferencia de carátulas](README.md#carátulas-y-rendimiento). La 1.7 incorpora [letras incrustadas y lectura sin tiempos](README.md#letras-sincronizadas). El [README](README.md) describe las funciones disponibles y sus límites. Las siguientes versiones son propuestas, sujetas a las prioridades de quienes usan Surko.
 
 ## Próximas versiones recomendadas
 
 | Prioridad | Propuesta | Criterio para publicarla |
 | --- | --- | --- |
-| 1.7 | Letras en tu colección | Leer letras incrustadas cuando falte el archivo local y mostrar su origen. Comprobar el desfase al cambiar de pista y la compatibilidad con ReChord. |
 | 1.8 | Revisión de la biblioteca | Mostrar álbumes sin portada y pistas con etiquetas incompletas. Permitir filtrar y exportar el informe sin modificar los archivos. |
+| 1.9 | Estadísticas de escucha | Filtrar por mes y año y ver los artistas, álbumes y canciones más escuchados de cada cuenta. |
 
 ## Mediciones de la 1.6
 

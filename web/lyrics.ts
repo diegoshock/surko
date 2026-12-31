@@ -65,8 +65,13 @@ export function remember(key: string, value: string) {
 }
 export type Choice = 'auto' | 'local' | 'lyricsplus' | 'lrclib'
 type Source = Exclude<Choice, 'auto'>
-const names = { local: 'LRC local', lyricsplus: 'LyricsPlus', lrclib: 'LRCLIB' }
+const names = {
+  local: 'Biblioteca',
+  lyricsplus: 'LyricsPlus',
+  lrclib: 'LRCLIB',
+}
 type Result = Pick<Track, 'lyrics' | 'cues' | 'syllables'> & {
+  plain?: string
   source: string
   status: 'loading' | 'ready' | 'missing' | 'error'
 }
@@ -100,15 +105,34 @@ export function useTimedLyrics(
           const text = await res.text()
           if (signal.aborted) return
           const parsed = parseLyrics(track.length, text)
-          if (!parsed.lyrics.length) continue
-          // Some providers return plain text with all timestamps set to zero.
-          if (
-            !local &&
-            parsed.cues.length > 1 &&
-            parsed.cues.at(-1) === parsed.cues[0]
-          )
+          const origin = res.headers.get('x-surko-lyrics-source')
+          const source = !local
+            ? names[name]
+            : origin === 'embedded'
+              ? 'Incrustada'
+              : origin === 'elrc'
+                ? 'ELRC local'
+                : 'LRC local'
+          const sameTime =
+            parsed.cues.length > 1 && parsed.cues.at(-1) === parsed.cues[0]
+          if (!parsed.lyrics.length || sameTime) {
+            if (local) {
+              const plain = sameTime
+                ? parsed.lyrics.join('\n')
+                : text
+                    .replace(
+                      /^\s*\[(?:ar|al|ti|by|offset|length|re|ve):[^\]\n]*\]\s*$/gim,
+                      '',
+                    )
+                    .trim()
+              if (plain) {
+                set({ ...empty, plain, source, status: 'ready' })
+                return
+              }
+            }
             continue
-          set({ ...parsed, source: names[name], status: 'ready' })
+          }
+          set({ ...parsed, source, status: 'ready' })
           return
         } catch {
           if (signal.aborted) return

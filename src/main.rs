@@ -123,8 +123,9 @@ async fn favorite(
         Err(StatusCode::NOT_FOUND)
     }
 }
-async fn lyrics(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<String> {
-    blocking(move || app.library.lyrics(id)).await
+async fn lyrics(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Response> {
+    let (source, text) = blocking(move || app.library.local_lyrics(id)).await?;
+    Ok(([("x-surko-lyrics-source", source)], text).into_response())
 }
 async fn cover(State(app): State<App>, Path(id): Path<i64>) -> HttpResult<Response> {
     thumbnail::cover(State(app), Path(id), Query(Default::default())).await

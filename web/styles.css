@@ -599,7 +599,22 @@ aside {
   margin: 16px 0;
   mask-image: linear-gradient(transparent, black 22%, black 78%, transparent);
 }
-.lyrics::-webkit-scrollbar {
+.lyrics.plain-lyrics {
+  mask-image: linear-gradient(transparent, black 6%, black 94%, transparent);
+  scrollbar-width: thin;
+}
+.plain-lyrics p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+  font-size: clamp(18px, min(1.7vw, 3vh), 24px);
+  line-height: 1.55;
+  letter-spacing: -0.025em;
+  font-weight: 650;
+  margin: 0;
+  padding: 6vh 4px;
+}
+.lyrics:not(.plain-lyrics)::-webkit-scrollbar {
   display: none;
 }
 .scroll {

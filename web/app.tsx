@@ -340,7 +340,7 @@ function Lyrics({
       : 'auto'
   })
   const [attempt, retry] = useReducer((n) => n + 1, 0)
-  const { lyrics, cues, syllables, status, source } = useTimedLyrics(
+  const { lyrics, cues, syllables, status, source, plain } = useTimedLyrics(
     p.track,
     online,
     choice,
@@ -442,6 +442,23 @@ function Lyrics({
     observer.observe(el)
     return () => observer.disconnect()
   }, [index, lyrics])
+  if (plain) {
+    return (
+      <>
+        <div
+          className="lyrics plain-lyrics"
+          tabIndex={0}
+          aria-label="Letra sin sincronizar"
+        >
+          <p>{plain}</p>
+        </div>
+        <div className="sync">
+          <b>Sin sincronizar</b>
+          {picker}
+        </div>
+      </>
+    )
+  }
   if (!lyrics.length) {
     const loading = status === 'loading'
     const problem = status === 'error'
@@ -490,7 +507,7 @@ function Lyrics({
               {problem
                 ? 'Revisa la conexión de tu servidor o elige otra fuente.'
                 : choice === 'local'
-                  ? 'Coloca un archivo .lrc o .elrc junto al audio con el mismo nombre base.'
+                  ? 'Añade la letra en las etiquetas del audio o en un archivo .lrc o .elrc con el mismo nombre base.'
                   : 'Revisa el título y el artista o añade un .lrc junto a la canción.'}
             </p>
             <div className="sync">
@@ -1156,7 +1173,11 @@ function App() {
               </div>
               {tab === 0 ? (
                 <Lyrics
-                  key={String(p.track.remote?.id ?? p.index) + online}
+                  key={[
+                    p.track.remote?.id ?? p.index,
+                    online,
+                    scan.artRevision,
+                  ].join(':')}
                   p={p}
                   online={online}
                   enable={() => toggleOnline(true)}

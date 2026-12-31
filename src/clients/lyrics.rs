@@ -1,5 +1,5 @@
 // OpenSubsonic songLyrics v1 exposes line timing in milliseconds. Only
-// sidecars are read here. Web preferences never opt a remote client online.
+// local lyrics are read here. Web preferences never opt a remote client online.
 use serde_json::{Value, json};
 
 fn millis(stamp: &str) -> Option<u32> {

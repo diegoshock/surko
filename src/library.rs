@@ -742,14 +742,69 @@ impl Library {
             .context("Pista no disponible")
     }
     pub fn lyrics(&self, id: i64) -> Result<String> {
+        Ok(self.local_lyrics(id)?.1)
+    }
+
+    pub fn local_lyrics(&self, id: i64) -> Result<(&'static str, String)> {
+        use lofty::{config::ParseOptions, probe::Probe};
+        use std::io::Read;
+        const LIMIT: usize = 256 * 1024;
         let (path, _) = self.lookup(id)?;
         for ext in ["elrc", "ELRC", "lrc", "LRC"] {
-            if let Ok(f) = self.open(&path.with_extension(ext)) {
-                ensure!(f.metadata()?.len() <= 256 * 1024, "LRC demasiado grande");
-                return Ok(std::io::read_to_string(f)?);
+            if let Ok(file) = self.open(&path.with_extension(ext)) {
+                let mut text = String::new();
+                if file
+                    .take(LIMIT as u64 + 1)
+                    .read_to_string(&mut text)
+                    .is_ok()
+                    && text.len() <= LIMIT
+                    && !text.trim().is_empty()
+                {
+                    return Ok((
+                        if ext.eq_ignore_ascii_case("elrc") {
+                            "elrc"
+                        } else {
+                            "lrc"
+                        },
+                        text,
+                    ));
+                }
             }
         }
-        Ok(String::new())
+        // Read tags only on demand. Skip artwork and duration analysis on the NAS.
+        let options = ParseOptions::new()
+            .read_cover_art(false)
+            .read_properties(false);
+        let audio = Probe::new(self.open(&path)?)
+            .guess_file_type()?
+            .options(options)
+            .read()?;
+        let mut plain = None;
+        for item in audio.tags().iter().flat_map(|tag| tag.items()) {
+            match item.key() {
+                ItemKey::Lyrics => {}
+                ItemKey::Unknown(name)
+                    if ["SYNCEDLYRICS", "UNSYNCEDLYRICS", "LYRICS"]
+                        .iter()
+                        .any(|alias| name.eq_ignore_ascii_case(alias)) => {}
+                _ => continue,
+            }
+            let Some(text) = item
+                .value()
+                .text()
+                .filter(|t| t.len() <= LIMIT && !t.trim().is_empty())
+            else {
+                continue;
+            };
+            if text.lines().any(has_lyric_timestamp) {
+                return Ok(("embedded", text.to_owned()));
+            }
+            plain.get_or_insert(text);
+        }
+        Ok(match plain {
+            Some(text) => ("embedded", text.to_owned()),
+            None => ("none", String::new()),
+        })
     }
     // Only fixed sidecar names relative to a catalog track. Never accept a
     // filesystem path from the client or traverse a symlink on the NAS.
@@ -846,6 +901,22 @@ impl ArtworkFile {
             .read_to_end(&mut bytes)?;
         Ok(image_type(&bytes).map(|kind| (kind, bytes)))
     }
+}
+
+// A file can contain both plain and time-coded text in different fields.
+fn has_lyric_timestamp(line: &str) -> bool {
+    line.split('[').skip(1).any(|part| {
+        let Some((stamp, _)) = part.split_once(']') else {
+            return false;
+        };
+        let Some((minutes, seconds)) = stamp.split_once(':') else {
+            return false;
+        };
+        let seconds = seconds.split(['.', ':']).next().unwrap_or_default();
+        minutes.parse::<u32>().is_ok()
+            && seconds.len() == 2
+            && seconds.parse::<u8>().is_ok_and(|s| s < 60)
+    })
 }
 
 fn picture(audio: &TaggedFile) -> Option<&[u8]> {

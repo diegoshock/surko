@@ -10,7 +10,11 @@ Tu música de Unraid en el navegador. Un solo contenedor sirve la biblioteca, la
 
 [Ver la vista web para teléfono](docs/surko-phone.png)
 
-## Surko Web 1.6.0
+## Surko Web 1.7.0
+
+### Letras de tu colección
+
+Surko Web lee las letras incrustadas en los archivos de música. En **Letra** puedes ver si proceden de un archivo LRC, ELRC o de las etiquetas del audio. Las letras sin tiempos se leen con desplazamiento manual. [Cómo funciona y qué formatos admite](#letras-sincronizadas).
 
 ### Carátulas y rendimiento
 
@@ -213,9 +217,11 @@ Esta variante requiere HTTPS y rechaza las redirecciones y las páginas HTML de 
 
 ## Letras sincronizadas
 
-1. Reproduce una canción de **Biblioteca** y abre **Letra**. Si hay un archivo local con tiempos, se utiliza primero.
+1. Reproduce una canción de **Biblioteca** y abre **Letra**. Surko busca el primer archivo de texto válido y no vacío con la misma ruta base, primero `.elrc` y después `.lrc`. Si no hay ninguno, lee las etiquetas del audio. La web muestra **ELRC local**, **LRC local** o **Incrustada**.
+   - En un FLAC puedes usar `LYRICS`, `SYNCEDLYRICS` o `UNSYNCEDLYRICS`. Si hay varias letras incrustadas, se prefiere el texto con marcas de tiempo. También se leen campos de texto reconocidos por Lofty, como los de Ogg y M4A. El límite es de 256 KiB por letra. Las tramas binarias SYLT de ID3 quedan fuera de esta versión.
+   - El texto LRC permite seguir líneas y el LRC mejorado admite marcas por palabra. Si solo hay texto, verás **Sin sincronizar** y podrás desplazarte libremente. Surko lee las etiquetas bajo demanda sin modificar los archivos. Pulsa **Biblioteca → Escanear** para refrescar una letra cambiada.
 2. Si falta la letra local, pulsa **Activar letras en línea** una vez por usuario y navegador. También puedes activar o desactivar **Buscar letras en línea** en los ajustes de reproducción. No necesitas registrarte ni añadir claves en Unraid.
-3. En modo automático, Surko busca primero la letra local, luego consulta LyricsPlus y finalmente LRCLIB si no recibe tiempos válidos. El selector junto al control de sincronización permite cambiar la fuente de una canción. El navegador recuerda esa elección y el desfase de cada pista.
+3. En modo automático, una letra local, incluso sin tiempos, tiene prioridad. Si falta y habilitaste la búsqueda en línea, Surko consulta LyricsPlus y luego LRCLIB. Puedes elegir una fuente en línea manualmente para buscar una versión sincronizada. El selector junto al control de sincronización permite cambiar la fuente de una canción. El navegador recuerda esa elección y el desfase de cada pista.
 4. Si la voz comienza después de una introducción, verás una cuenta atrás. Puedes saltar al primer verso o esperar. El resaltado por palabra requiere marcas por palabra o sílaba. Cuando la fuente solo incluye tiempos de línea se ilumina el verso completo.
 
 La consulta en línea es opcional. El NAS envía el título y el artista a [LyricsPlus](https://lyricsplus.binimum.org/) y, si se necesita, a [LRCLIB](https://lrclib.net/docs). LyricsPlus recibe también la duración. Las consultas pueden mostrar la dirección IP pública del servidor a estos servicios. No se envían el audio, las rutas ni la clave del servidor. Los resultados se conservan en memoria durante una hora como máximo, hasta 64 entradas. **Música local** abre archivos del dispositivo sin consultar proveedores.
@@ -244,7 +250,7 @@ Al terminar un recorrido completo, las pistas ausentes dejan de aparecer en el c
 ## Construir desde el código
 
 ```bash
-docker build -t surko:1.6.0 .
+docker build -t surko:1.7.0 .
 ```
 
 El Dockerfile compila React y TypeScript e integra la interfaz en el binario Rust. La imagen final para Linux usa UID 99 y GID 100. Consulta la [guía de Unraid](unraid/LEEME.md) para configurar los volúmenes y el puerto 4690.
@@ -276,6 +282,7 @@ node tests/browser.cjs
 node tests/queue.cjs
 node tests/resume.cjs
 node tests/discovery.cjs
+node tests/embedded.cjs
 node tests/artwork.cjs
 node tests/thumbnails.cjs
 node tests/smoke.cjs
